@@ -436,6 +436,13 @@ impl OpenProjectClient {
         }
 
         let mut links = serde_json::Map::new();
+        if let Some(pid) = req.project_id {
+            links.insert(
+                "project".into(),
+                json!({ "href": format!("/api/v3/projects/{pid}") }),
+            );
+        }
+
         if let Some(tid) = req.type_id {
             links.insert(
                 "type".into(),
@@ -1250,6 +1257,14 @@ impl OpenProjectClient {
     /// Deletes a time entry by ID (DELETE /api/v3/time_entries/{id})
     pub async fn delete_time_entry(&self, id: i64) -> Result<(), OpenProjectError> {
         let path = format!("time_entries/{id}");
+        let resp = self.request(Method::DELETE, &path).send().await?;
+        Self::handle_response(resp).await?;
+        Ok(())
+    }
+
+    /// Deletes a work package by ID (DELETE /api/v3/work_packages/{id})
+    pub async fn delete_work_package(&self, id: i64) -> Result<(), OpenProjectError> {
+        let path = format!("work_packages/{id}");
         let resp = self.request(Method::DELETE, &path).send().await?;
         Self::handle_response(resp).await?;
         Ok(())

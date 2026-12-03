@@ -1589,3 +1589,63 @@ async fn test_mock_list_project_types() {
     assert!(types[0].is_default);
     assert!(types[1].is_milestone);
 }
+
+#[tokio::test]
+async fn test_mock_update_work_package_moves_to_project() {
+    let mock_server = MockServer::start().await;
+
+    let expected_body = json!({
+        "lockVersion": 5,
+        "_links": {
+            "project": { "href": "/api/v3/projects/125" }
+        }
+    });
+
+    let response_body = json!({
+        "id": 100,
+        "lockVersion": 6,
+        "subject": "Moved work package",
+        "_links": {
+            "type": { "href": "/api/v3/types/1", "title": "Task" },
+            "project": { "href": "/api/v3/projects/125", "title": "Target Project" }
+        }
+    });
+
+    Mock::given(method("PATCH"))
+        .and(path("/api/v3/work_packages/100"))
+        .and(wiremock::matchers::body_json(&expected_body))
+        .respond_with(ResponseTemplate::new(200).set_body_json(response_body))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let wp = client
+        .update_work_package(UpdateWorkPackageRequest {
+            id: 100,
+            lock_version: Some(5),
+            project_id: Some(125),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(wp.project_id, Some(125));
+}
+
+#[tokio::test]
+async fn test_mock_delete_work_package() {
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("DELETE"))
+        .and(path("/api/v3/work_packages/5827"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    client.delete_work_package(5827).await.unwrap();
+}

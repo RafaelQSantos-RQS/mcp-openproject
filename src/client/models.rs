@@ -455,6 +455,7 @@ pub struct CreateWorkPackageRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
 pub struct UpdateWorkPackageRequest {
     pub id: i64,
+    pub project_id: Option<i64>,
     pub lock_version: Option<i64>,
     pub subject: Option<String>,
     pub description: Option<String>,

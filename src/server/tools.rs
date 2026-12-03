@@ -147,6 +147,8 @@ pub struct CreateWorkPackageParams {
 pub struct UpdateWorkPackageParams {
     /// ID of the work package to update
     pub id: i64,
+    /// Numeric Project ID to move this work package to a different project
+    pub project_id: Option<i64>,
     /// Optimistic locking version. If omitted, the server automatically fetches the current version.
     pub lock_version: Option<i64>,
     /// New subject / title
@@ -404,5 +406,12 @@ pub struct UpdateTimeEntryParams {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DeleteTimeEntryParams {
     /// Numeric Time Entry ID
+    pub id: i64,
+}
+
+/// Parameters for deleting a work package
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct DeleteWorkPackageParams {
+    /// Work package ID to delete
     pub id: i64,
 }

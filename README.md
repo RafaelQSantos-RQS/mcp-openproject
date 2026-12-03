@@ -17,7 +17,7 @@ Desenvolvido para permitir que assistentes de IA (Claude Desktop, Antigravity, C
 
 ---
 
-## 🛠️ Catálogo de Ferramentas (33 Tools)
+## 🛠️ Catálogo de Ferramentas (34 Tools)
 
 | Ferramenta | Descrição | Principais Parâmetros |
 | :--- | :--- | :--- |
@@ -28,7 +28,8 @@ Desenvolvido para permitir que assistentes de IA (Claude Desktop, Antigravity, C
 | `search_work_packages` | Pesquisa e filtra work packages (tarefas, bugs, épicos) | `query`, `project_id`, `type_id`, `status`, `assignee_id`, `sprint_id`, `version_id`, `page`, `page_size` |
 | `get_work_package` | Recupera detalhes completos de um work package por ID (incluindo progresso, estimativas, sprint, versão e tempo gasto) | `id` |
 | `create_work_package` | Cria um novo work package (suporta subtarefas via `parent_id`, alocação em `sprint_id`, versão em `version_id`, estimativa, trabalho restante e % concluído) | `project_id`, `type_id`, `subject`, `parent_id`, `sprint_id`, `version_id`, `estimated_time`, `remaining_time`, `percentage_done`, `description`, `status_id`, `priority_id`, `assignee_id`, `custom_fields` |
-| `update_work_package` | Atualiza atributos de um work package existente (alocação em `sprint_id`, `version_id` (0 para desassociar), progresso, estimativa, trabalho restante, etc.) | `id`, `parent_id`, `sprint_id`, `version_id`, `lock_version` (opcional), `estimated_time`, `remaining_time`, `percentage_done`, `subject`, `description`, `status_id`, `type_id`, etc. |
+| `update_work_package` | Atualiza atributos de um work package existente (alocação em `sprint_id`, `version_id` (0 para desassociar), progresso, estimativa, trabalho restante, etc.); `project_id` move o work package para outro projeto | `id`, `project_id` (opcional, move entre projetos), `parent_id`, `sprint_id`, `version_id`, `lock_version` (opcional), `estimated_time`, `remaining_time`, `percentage_done`, `subject`, `description`, `status_id`, `type_id`, etc. |
+| `delete_work_package` | Remove um work package pelo ID. **Atenção:** a exclusão cascateia para os work packages filhos e todas as time entries associadas | `id` |
 | `list_types` | Lista os tipos de work packages suportados (Tarefa, Bug, etc.) | *(Nenhum)* |
 | `list_project_types` | Lista os tipos de work package habilitados em um projeto específico | `project_id` |
 | `list_statuses` | Lista os status disponíveis no fluxo de trabalho | *(Nenhum)* |

@@ -16,13 +16,13 @@ use rmcp::{
 use tools::{
     AddProjectMemberParams, AddWorkPackageCommentParams, CreateProjectParams, CreateRelationParams,
     CreateVersionParams, CreateWorkPackageParams, DeleteRelationParams, DeleteTimeEntryParams,
-    GetCurrentUserParams, GetCustomOptionParams, GetProjectParams, GetProjectSchemaParams,
-    GetSprintParams, GetVersionParams, GetWorkPackageParams, GetWorkPackageSchemaParams,
-    ListPrioritiesParams, ListProjectAssigneesParams, ListProjectTypesParams, ListProjectsParams,
-    ListRelationsParams, ListSprintsParams, ListStatusesParams, ListTimeEntriesParams,
-    ListTimeEntryActivitiesParams, ListTypesParams, ListVersionsParams,
-    ListWorkPackageActivitiesParams, LogTimeParams, SearchWorkPackagesParams, UpdateProjectParams,
-    UpdateTimeEntryParams, UpdateWorkPackageParams,
+    DeleteWorkPackageParams, GetCurrentUserParams, GetCustomOptionParams, GetProjectParams,
+    GetProjectSchemaParams, GetSprintParams, GetVersionParams, GetWorkPackageParams,
+    GetWorkPackageSchemaParams, ListPrioritiesParams, ListProjectAssigneesParams,
+    ListProjectTypesParams, ListProjectsParams, ListRelationsParams, ListSprintsParams,
+    ListStatusesParams, ListTimeEntriesParams, ListTimeEntryActivitiesParams, ListTypesParams,
+    ListVersionsParams, ListWorkPackageActivitiesParams, LogTimeParams, SearchWorkPackagesParams,
+    UpdateProjectParams, UpdateTimeEntryParams, UpdateWorkPackageParams,
 };
 
 #[derive(Clone)]
@@ -248,7 +248,7 @@ impl OpenProjectServer {
 
     #[tool(
         name = "update_work_package",
-        description = "Update an existing work package. If lock_version is omitted, it is fetched automatically."
+        description = "Update an existing work package. If lock_version is omitted, it is fetched automatically. Set project_id to move the work package to a different project."
     )]
     pub async fn update_work_package(
         &self,
@@ -257,6 +257,7 @@ impl OpenProjectServer {
         let wp_id = params.id;
         let req = UpdateWorkPackageRequest {
             id: params.id,
+            project_id: params.project_id,
             lock_version: params.lock_version,
             subject: params.subject,
             description: params.description,
@@ -815,6 +816,26 @@ impl OpenProjectServer {
             }))),
             Err(err) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
                 "Failed to delete time entry #{}: {err}",
+                params.id
+            ))])),
+        }
+    }
+
+    #[tool(
+        name = "delete_work_package",
+        description = "Delete a work package by its ID. WARNING: also deletes its child work packages and all associated time entries."
+    )]
+    pub async fn delete_work_package(
+        &self,
+        Parameters(params): Parameters<DeleteWorkPackageParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        match self.client.delete_work_package(params.id).await {
+            Ok(()) => Ok(CallToolResult::structured(serde_json::json!({
+                "deleted": true,
+                "id": params.id
+            }))),
+            Err(err) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                "Failed to delete work package #{}: {err}",
                 params.id
             ))])),
         }
