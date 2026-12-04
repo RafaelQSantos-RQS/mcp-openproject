@@ -92,7 +92,7 @@ impl OpenProjectError {
                 _ => Self::Api {
                     status,
                     identifier,
-                    message: msg,
+                    message: full_message,
                     details,
                 },
             }
