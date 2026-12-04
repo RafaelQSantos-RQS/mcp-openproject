@@ -1104,6 +1104,66 @@ async fn test_mock_create_work_package_with_custom_option_links() {
 }
 
 #[tokio::test]
+async fn test_mock_create_work_package_with_numeric_custom_option_ids() {
+    let mock_server = MockServer::start().await;
+
+    let expected_body = json!({
+        "subject": "Documentação SOP-OPS-006",
+        "_links": {
+            "type": { "href": "/api/v3/types/1" },
+            "customField11": [
+                { "href": "/api/v3/custom_options/26" },
+                { "href": "/api/v3/custom_options/27" }
+            ]
+        }
+    });
+
+    let response_body = json!({
+        "id": 5855,
+        "lockVersion": 1,
+        "subject": "Documentação SOP-OPS-006",
+        "_links": {
+            "project": { "href": "/api/v3/projects/107", "title": "Manutenção da Infraestrutura" },
+            "type": { "href": "/api/v3/types/1", "title": "Task" },
+            "customField11": [
+                { "href": "/api/v3/custom_options/26", "title": "DevOps" },
+                { "href": "/api/v3/custom_options/27", "title": "Infraestrutura" }
+            ]
+        }
+    });
+
+    Mock::given(method("POST"))
+        .and(path("/api/v3/projects/107/work_packages"))
+        .and(wiremock::matchers::body_json(&expected_body))
+        .respond_with(ResponseTemplate::new(200).set_body_json(response_body))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let mut custom_fields = std::collections::HashMap::new();
+    custom_fields.insert("customField11".into(), json!([26, 27]));
+
+    let created = client
+        .create_work_package(CreateWorkPackageRequest {
+            project_id: 107,
+            type_id: 1,
+            subject: "Documentação SOP-OPS-006".into(),
+            custom_fields: Some(custom_fields),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(created.id, 5855);
+    assert_eq!(
+        created.custom_fields.get("customField11"),
+        Some(&json!(["DevOps", "Infraestrutura"]))
+    );
+}
+
+#[tokio::test]
 async fn test_mock_list_priorities() {
     let mock_server = MockServer::start().await;
 

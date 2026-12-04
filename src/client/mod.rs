@@ -981,6 +981,29 @@ impl OpenProjectClient {
         (custom_fields, standard_fields)
     }
 
+    /// Converts an array of numeric custom-option IDs into HAL link objects
+    fn custom_option_id_links(value: &serde_json::Value) -> Option<serde_json::Value> {
+        let arr = value.as_array()?;
+        if arr.is_empty() {
+            return None;
+        }
+        // Scoped to arrays only: a scalar number could be a genuine int custom field, which needs the schema to disambiguate.
+        let ids: Option<Vec<i64>> = arr
+            .iter()
+            .map(|item| match item {
+                serde_json::Value::Number(n) => n.as_i64(),
+                serde_json::Value::String(s) => s.parse::<i64>().ok(),
+                _ => None,
+            })
+            .collect();
+        let ids = ids?;
+        Some(json!(
+            ids.iter()
+                .map(|id| json!({ "href": format!("/api/v3/custom_options/{id}") }))
+                .collect::<Vec<_>>()
+        ))
+    }
+
     /// Merges custom_fields into a request body, routing HAL link values into `_links`
     fn apply_custom_fields(
         body: &mut serde_json::Value,
@@ -1007,15 +1030,23 @@ impl OpenProjectClient {
                         }
                     }
                 }
-            } else if is_hal_link_value(&v) {
-                if body.get("_links").and_then(|l| l.as_object()).is_none() {
-                    body["_links"] = json!({});
+            } else {
+                let v = if k.starts_with("customField") {
+                    Self::custom_option_id_links(&v).unwrap_or(v)
+                } else {
+                    v
+                };
+
+                if is_hal_link_value(&v) {
+                    if body.get("_links").and_then(|l| l.as_object()).is_none() {
+                        body["_links"] = json!({});
+                    }
+                    if let Some(target_links) = body["_links"].as_object_mut() {
+                        target_links.insert(k, v);
+                    }
+                } else if let Some(obj) = body.as_object_mut() {
+                    obj.insert(k, v);
                 }
-                if let Some(target_links) = body["_links"].as_object_mut() {
-                    target_links.insert(k, v);
-                }
-            } else if let Some(obj) = body.as_object_mut() {
-                obj.insert(k, v);
             }
         }
     }
