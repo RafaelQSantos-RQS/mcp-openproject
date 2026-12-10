@@ -427,6 +427,16 @@ async fn test_mock_list_project_assignees() {
 async fn test_mock_add_project_member() {
     let mock_server = MockServer::start().await;
 
+    let expected_body = json!({
+        "_links": {
+            "project": { "href": "/api/v3/projects/10" },
+            "principal": { "href": "/api/v3/users/8" },
+            "roles": [
+                { "href": "/api/v3/roles/9" }
+            ]
+        }
+    });
+
     let response_body = json!({
         "_type": "Membership",
         "id": 45,
@@ -441,6 +451,7 @@ async fn test_mock_add_project_member() {
 
     Mock::given(method("POST"))
         .and(path("/api/v3/memberships"))
+        .and(wiremock::matchers::body_json(&expected_body))
         .respond_with(ResponseTemplate::new(200).set_body_json(response_body))
         .mount(&mock_server)
         .await;
@@ -448,13 +459,123 @@ async fn test_mock_add_project_member() {
     let config = Config::new(mock_server.uri(), "token".into()).unwrap();
     let client = OpenProjectClient::new(config).unwrap();
 
-    let membership = client.add_project_member(10, 8, Some(9)).await.unwrap();
+    let membership = client
+        .add_project_member(10, 8, Some(vec![9]))
+        .await
+        .unwrap();
     assert_eq!(membership.id, 45);
     assert_eq!(membership.project_id, Some(10));
     assert_eq!(membership.project_name, Some("Demo Project".into()));
     assert_eq!(membership.user_id, Some(8));
     assert_eq!(membership.user_name, Some("Rafael Queiroz Santos".into()));
     assert_eq!(membership.roles, vec!["Member".to_string()]);
+}
+
+#[tokio::test]
+async fn test_mock_add_project_member_multiple_roles() {
+    let mock_server = MockServer::start().await;
+
+    let expected_body = json!({
+        "_links": {
+            "project": { "href": "/api/v3/projects/10" },
+            "principal": { "href": "/api/v3/users/8" },
+            "roles": [
+                { "href": "/api/v3/roles/9" },
+                { "href": "/api/v3/roles/11" }
+            ]
+        }
+    });
+
+    let response_body = json!({
+        "_type": "Membership",
+        "id": 46,
+        "_links": {
+            "project": { "href": "/api/v3/projects/10", "title": "Demo Project" },
+            "principal": { "href": "/api/v3/users/8", "title": "Rafael Queiroz Santos" },
+            "roles": [
+                { "href": "/api/v3/roles/9", "title": "Member" },
+                { "href": "/api/v3/roles/11", "title": "Project admin" }
+            ]
+        }
+    });
+
+    Mock::given(method("POST"))
+        .and(path("/api/v3/memberships"))
+        .and(wiremock::matchers::body_json(&expected_body))
+        .respond_with(ResponseTemplate::new(201).set_body_json(response_body))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let membership = client
+        .add_project_member(10, 8, Some(vec![9, 11]))
+        .await
+        .unwrap();
+    assert_eq!(membership.id, 46);
+    assert_eq!(
+        membership.roles,
+        vec!["Member".to_string(), "Project admin".to_string()]
+    );
+}
+
+#[tokio::test]
+async fn test_mock_add_project_member_default_role() {
+    let mock_server = MockServer::start().await;
+
+    let expected_body = json!({
+        "_links": {
+            "project": { "href": "/api/v3/projects/10" },
+            "principal": { "href": "/api/v3/users/8" },
+            "roles": [
+                { "href": "/api/v3/roles/9" }
+            ]
+        }
+    });
+
+    let response_body = json!({
+        "_type": "Membership",
+        "id": 47,
+        "_links": {
+            "project": { "href": "/api/v3/projects/10", "title": "Demo Project" },
+            "principal": { "href": "/api/v3/users/8", "title": "Rafael Queiroz Santos" },
+            "roles": [
+                { "href": "/api/v3/roles/9", "title": "Member" }
+            ]
+        }
+    });
+
+    Mock::given(method("POST"))
+        .and(path("/api/v3/memberships"))
+        .and(wiremock::matchers::body_json(&expected_body))
+        .respond_with(ResponseTemplate::new(201).set_body_json(response_body))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let membership = client.add_project_member(10, 8, None).await.unwrap();
+    assert_eq!(membership.id, 47);
+    assert_eq!(membership.roles, vec!["Member".to_string()]);
+}
+
+#[tokio::test]
+async fn test_mock_add_project_member_empty_roles_error() {
+    let mock_server = MockServer::start().await;
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let err = client
+        .add_project_member(10, 8, Some(vec![]))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        OpenProjectError::Validation(ref msg) if msg.contains("role_ids cannot be empty")
+    ));
+    assert!(mock_server.received_requests().await.unwrap().is_empty());
 }
 
 #[tokio::test]

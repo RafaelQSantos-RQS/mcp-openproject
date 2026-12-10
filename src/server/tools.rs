@@ -225,13 +225,14 @@ pub struct ListProjectAssigneesParams {
 
 /// Parameters for adding a member to a project
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AddProjectMemberParams {
     /// Numeric Project ID to add the user to
     pub project_id: i64,
     /// Numeric User ID to add to the project
     pub user_id: i64,
-    /// Optional Role ID for the membership (default: 9 for 'Member')
-    pub role_id: Option<i64>,
+    /// Optional Role IDs for the membership (default: [9] for 'Member')
+    pub role_ids: Option<Vec<i64>>,
 }
 
 /// Parameters for listing available time entry activities

@@ -171,3 +171,33 @@ async fn test_server_get_current_user_tool() {
     assert_eq!(json_val["name"], "Rafael Queiroz Santos");
     assert_eq!(json_val["admin"], true);
 }
+
+#[test]
+fn test_add_project_member_params_rejects_unknown_fields() {
+    use mcp_openproject::server::tools::AddProjectMemberParams;
+
+    let legacy_payload = json!({
+        "project_id": 1,
+        "user_id": 2,
+        "role_id": 9
+    });
+    let err = serde_json::from_value::<AddProjectMemberParams>(legacy_payload).unwrap_err();
+    assert!(err.to_string().contains("unknown field"));
+
+    let valid_payload = json!({
+        "project_id": 1,
+        "user_id": 2,
+        "role_ids": [9, 11]
+    });
+    let params = serde_json::from_value::<AddProjectMemberParams>(valid_payload).unwrap();
+    assert_eq!(params.project_id, 1);
+    assert_eq!(params.user_id, 2);
+    assert_eq!(params.role_ids, Some(vec![9, 11]));
+
+    let default_payload = json!({
+        "project_id": 1,
+        "user_id": 2
+    });
+    let default_params = serde_json::from_value::<AddProjectMemberParams>(default_payload).unwrap();
+    assert_eq!(default_params.role_ids, None);
+}

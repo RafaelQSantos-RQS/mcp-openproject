@@ -432,7 +432,7 @@ impl OpenProjectServer {
 
     #[tool(
         name = "add_project_member",
-        description = "Add a user as a member of a project with a role (default role_id: 9 for 'Member'), enabling them to be assigned to work packages in that project. Use list_users and list_roles to discover user_id and role_id when unknown."
+        description = "Add a user as a member of a project with one or more roles (default role_ids: [9] for 'Member'), enabling them to be assigned to work packages in that project. Use list_users and list_roles to discover user_id and role_ids when unknown."
     )]
     pub async fn add_project_member(
         &self,
@@ -440,7 +440,7 @@ impl OpenProjectServer {
     ) -> Result<CallToolResult, ErrorData> {
         match self
             .client
-            .add_project_member(params.project_id, params.user_id, params.role_id)
+            .add_project_member(params.project_id, params.user_id, params.role_ids)
             .await
         {
             Ok(membership) => Ok(CallToolResult::structured(

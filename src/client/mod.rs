@@ -666,21 +666,31 @@ impl OpenProjectClient {
         Ok(col.embedded.elements.into_iter().map(Into::into).collect())
     }
 
-    /// Adds a user as a member of a project with a role (default role_id is 9: Member)
+    /// Adds a user as a member of a project with one or more roles (default role_ids is [9]: Member)
     pub async fn add_project_member(
         &self,
         project_id: i64,
         user_id: i64,
-        role_id: Option<i64>,
+        role_ids: Option<Vec<i64>>,
     ) -> Result<MembershipSummary, OpenProjectError> {
-        let role_id = role_id.unwrap_or(9);
+        let role_ids = match role_ids {
+            Some(ids) if ids.is_empty() => {
+                return Err(OpenProjectError::Validation(
+                    "role_ids cannot be empty".into(),
+                ));
+            }
+            Some(ids) => ids,
+            None => vec![9],
+        };
+        let roles: Vec<serde_json::Value> = role_ids
+            .into_iter()
+            .map(|id| json!({ "href": format!("/api/v3/roles/{id}") }))
+            .collect();
         let body = json!({
             "_links": {
                 "project": { "href": format!("/api/v3/projects/{project_id}") },
                 "principal": { "href": format!("/api/v3/users/{user_id}") },
-                "roles": [
-                    { "href": format!("/api/v3/roles/{role_id}") }
-                ]
+                "roles": roles
             }
         });
 
