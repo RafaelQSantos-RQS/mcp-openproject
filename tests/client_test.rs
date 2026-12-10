@@ -48,12 +48,66 @@ async fn test_mock_list_projects() {
     let config = Config::new(mock_server.uri(), "test-token".into()).unwrap();
     let client = OpenProjectClient::new(config).unwrap();
 
-    let res = client.list_projects(1, 20).await.unwrap();
+    let res = client.list_projects(1, 20, None).await.unwrap();
     assert_eq!(res.total, 1);
     assert_eq!(res.items.len(), 1);
     assert_eq!(res.items[0].id, 10);
     assert_eq!(res.items[0].name, "Demo Project");
     assert_eq!(res.items[0].description, Some("A sample project".into()));
+    assert_eq!(res.items[0].parent_id, None);
+    assert_eq!(res.items[0].parent_name, None);
+}
+
+#[tokio::test]
+async fn test_mock_list_projects_with_parent_filter() {
+    let mock_server = MockServer::start().await;
+
+    let response_body = json!({
+        "_type": "Collection",
+        "total": 1,
+        "count": 1,
+        "pageSize": 20,
+        "offset": 1,
+        "_embedded": {
+            "elements": [
+                {
+                    "id": 25,
+                    "identifier": "sub-proj",
+                    "name": "Sub Project",
+                    "active": true,
+                    "public": false,
+                    "_links": {
+                        "parent": {
+                            "href": "/api/v3/projects/10",
+                            "title": "Demo Project"
+                        }
+                    }
+                }
+            ]
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/projects"))
+        .and(query_param("offset", "1"))
+        .and(query_param("pageSize", "20"))
+        .and(query_param(
+            "filters",
+            "[{\"parent\":{\"operator\":\"=\",\"values\":[\"10\"]}}]",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(response_body))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "test-token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let res = client.list_projects(1, 20, Some(10)).await.unwrap();
+    assert_eq!(res.total, 1);
+    assert_eq!(res.items.len(), 1);
+    assert_eq!(res.items[0].id, 25);
+    assert_eq!(res.items[0].parent_id, Some(10));
+    assert_eq!(res.items[0].parent_name, Some("Demo Project".into()));
 }
 
 #[tokio::test]

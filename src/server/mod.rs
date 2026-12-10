@@ -50,7 +50,7 @@ impl OpenProjectServer {
 
     #[tool(
         name = "list_projects",
-        description = "List accessible projects in OpenProject with pagination support"
+        description = "List accessible projects in OpenProject with pagination support and optional parent_id filter to list sub-projects"
     )]
     pub async fn list_projects(
         &self,
@@ -59,7 +59,11 @@ impl OpenProjectServer {
         let page = params.page.unwrap_or(1);
         let page_size = params.page_size.unwrap_or(20);
 
-        match self.client.list_projects(page, page_size).await {
+        match self
+            .client
+            .list_projects(page, page_size, params.parent_id)
+            .await
+        {
             Ok(projects) => Ok(CallToolResult::structured(
                 serde_json::to_value(projects).unwrap_or_default(),
             )),

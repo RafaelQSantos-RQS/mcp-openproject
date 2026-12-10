@@ -9,6 +9,8 @@ pub struct ListProjectsParams {
     pub page: Option<usize>,
     /// Number of projects per page (default: 20, max: 100)
     pub page_size: Option<usize>,
+    /// Optional parent project ID to filter sub-projects
+    pub parent_id: Option<i64>,
 }
 
 /// Parameters for retrieving a single project

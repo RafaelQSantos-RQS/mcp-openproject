@@ -103,6 +103,8 @@ pub struct ProjectSummary {
     pub status: Option<String>,
     pub status_name: Option<String>,
     pub status_explanation: Option<String>,
+    pub parent_id: Option<i64>,
+    pub parent_name: Option<String>,
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
 }
@@ -127,6 +129,25 @@ impl From<HalProject> for ProjectSummary {
             None => (None, None),
         };
 
+        let (parent_id, parent_name) = match p.links.get("parent").and_then(|val| val.as_object()) {
+            Some(obj) => {
+                let href = obj.get("href").and_then(|h| h.as_str());
+                let title = obj
+                    .get("title")
+                    .and_then(|t| t.as_str())
+                    .map(ToString::to_string);
+                let id = href.and_then(|h| {
+                    h.trim_end_matches('/')
+                        .rsplit('/')
+                        .next()?
+                        .parse::<i64>()
+                        .ok()
+                });
+                (id, title)
+            }
+            None => (None, None),
+        };
+
         Self {
             id: p.id,
             identifier: p.identifier,
@@ -137,6 +158,8 @@ impl From<HalProject> for ProjectSummary {
             status,
             status_name,
             status_explanation: p.status_explanation.and_then(|s| s.as_text()),
+            parent_id,
+            parent_name,
             created_at: p.created_at,
             updated_at: p.updated_at,
         }
@@ -1152,4 +1175,76 @@ pub struct CreateRelationRequest {
     pub relation_type: String,
     pub description: Option<String>,
     pub lag: Option<i32>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn test_hal_project_to_summary_with_parent() {
+        let hal: HalProject = serde_json::from_value(json!({
+            "id": 25,
+            "identifier": "sub-project",
+            "name": "Sub Project",
+            "active": true,
+            "public": false,
+            "_links": {
+                "status": {
+                    "href": "/api/v3/project_statuses/on_track",
+                    "title": "On track"
+                },
+                "parent": {
+                    "href": "/api/v3/projects/10",
+                    "title": "Parent Project"
+                }
+            }
+        }))
+        .unwrap();
+
+        let summary: ProjectSummary = hal.into();
+        assert_eq!(summary.id, 25);
+        assert_eq!(summary.parent_id, Some(10));
+        assert_eq!(summary.parent_name, Some("Parent Project".to_string()));
+        assert_eq!(summary.status, Some("on_track".to_string()));
+        assert_eq!(summary.status_name, Some("On track".to_string()));
+    }
+
+    #[test]
+    fn test_hal_project_to_summary_without_parent() {
+        let hal: HalProject = serde_json::from_value(json!({
+            "id": 10,
+            "identifier": "root-project",
+            "name": "Root Project",
+            "_links": {}
+        }))
+        .unwrap();
+
+        let summary: ProjectSummary = hal.into();
+        assert_eq!(summary.id, 10);
+        assert_eq!(summary.parent_id, None);
+        assert_eq!(summary.parent_name, None);
+    }
+
+    #[test]
+    fn test_hal_project_to_summary_with_null_parent_href() {
+        let hal: HalProject = serde_json::from_value(json!({
+            "id": 11,
+            "identifier": "top-project",
+            "name": "Top Project",
+            "_links": {
+                "parent": {
+                    "href": null,
+                    "title": null
+                }
+            }
+        }))
+        .unwrap();
+
+        let summary: ProjectSummary = hal.into();
+        assert_eq!(summary.id, 11);
+        assert_eq!(summary.parent_id, None);
+        assert_eq!(summary.parent_name, None);
+    }
 }

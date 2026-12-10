@@ -84,23 +84,32 @@ impl OpenProjectClient {
         Ok(json_val)
     }
 
-    /// Lists projects with pagination
+    /// Lists projects with pagination and optional parent project filter
     pub async fn list_projects(
         &self,
         page: usize,
         page_size: usize,
+        parent_id: Option<i64>,
     ) -> Result<PaginatedResponse<ProjectSummary>, OpenProjectError> {
         let page = page.max(1);
         let page_size = page_size.clamp(1, 100);
 
-        let resp = self
-            .request(Method::GET, "projects")
-            .query(&[
-                ("offset", page.to_string()),
-                ("pageSize", page_size.to_string()),
-            ])
-            .send()
-            .await?;
+        let mut req = self.request(Method::GET, "projects").query(&[
+            ("offset", page.to_string()),
+            ("pageSize", page_size.to_string()),
+        ]);
+
+        if let Some(pid) = parent_id {
+            let filter = json!([{
+                "parent": {
+                    "operator": "=",
+                    "values": [pid.to_string()]
+                }
+            }]);
+            req = req.query(&[("filters", filter.to_string())]);
+        }
+
+        let resp = req.send().await?;
 
         let body = Self::handle_response(resp).await?;
         let col: HalCollection<HalProject> = serde_json::from_str(&body)?;
