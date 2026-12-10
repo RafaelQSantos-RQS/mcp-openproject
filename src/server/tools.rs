@@ -199,6 +199,23 @@ pub struct ListStatusesParams {}
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
 pub struct GetCurrentUserParams {}
 
+/// Parameters for listing/searching users
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+pub struct ListUsersParams {
+    /// Page number (1-based, default: 1)
+    pub page: Option<usize>,
+    /// Number of users per page (default: 20, max: 100)
+    pub page_size: Option<usize>,
+    /// Optional search query matching user name, login, or email
+    pub query: Option<String>,
+    /// Optional user status filter (e.g. "active", "locked", "invited", "registered")
+    pub status: Option<String>,
+}
+
+/// Parameters for listing available roles
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+pub struct ListRolesParams {}
+
 /// Parameters for listing available assignees in a project
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ListProjectAssigneesParams {

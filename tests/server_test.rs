@@ -14,9 +14,11 @@ fn test_server_registers_all_tools() {
     let server = OpenProjectServer::new(client);
 
     let tools = server.router().list_all();
-    assert_eq!(tools.len(), 34);
+    assert_eq!(tools.len(), 36);
 
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
+    assert!(names.contains(&"list_users"));
+    assert!(names.contains(&"list_roles"));
     assert!(names.contains(&"delete_work_package"));
     assert!(names.contains(&"list_projects"));
     assert!(names.contains(&"get_project"));

@@ -1763,3 +1763,232 @@ async fn test_mock_delete_work_package() {
 
     client.delete_work_package(5827).await.unwrap();
 }
+
+#[tokio::test]
+async fn test_mock_list_users_with_filters_and_optional_email() {
+    let mock_server = MockServer::start().await;
+
+    let expected_filters = serde_json::json!([
+        {"name": {"operator": "~", "values": ["alice"]}},
+        {"status": {"operator": "=", "values": ["active"]}}
+    ])
+    .to_string();
+
+    let payload = serde_json::json!({
+        "_type": "Collection",
+        "total": 2,
+        "count": 2,
+        "pageSize": 10,
+        "offset": 2,
+        "_embedded": {
+            "elements": [
+                {
+                    "_type": "User",
+                    "id": 11,
+                    "name": "Alice Silva",
+                    "login": "asilva",
+                    "email": "alice@example.com",
+                    "admin": false,
+                    "status": "active"
+                },
+                {
+                    "_type": "User",
+                    "id": 12,
+                    "name": "Alice Hidden",
+                    "login": "ahidden",
+                    "status": "active"
+                }
+            ]
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/users"))
+        .and(query_param("offset", "2"))
+        .and(query_param("pageSize", "10"))
+        .and(query_param("filters", expected_filters))
+        .respond_with(ResponseTemplate::new(200).set_body_json(payload))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let res = client
+        .list_users(2, 10, Some("alice"), Some("active"))
+        .await
+        .unwrap();
+
+    assert_eq!(res.total, 2);
+    assert_eq!(res.page_size, 10);
+    assert_eq!(res.page, 2);
+    assert_eq!(res.items.len(), 2);
+
+    assert_eq!(res.items[0].id, 11);
+    assert_eq!(res.items[0].name, "Alice Silva");
+    assert_eq!(res.items[0].login.as_deref(), Some("asilva"));
+    assert_eq!(res.items[0].email.as_deref(), Some("alice@example.com"));
+    assert_eq!(res.items[0].status.as_deref(), Some("active"));
+
+    assert_eq!(res.items[1].id, 12);
+    assert_eq!(res.items[1].name, "Alice Hidden");
+    assert_eq!(res.items[1].login.as_deref(), Some("ahidden"));
+    assert_eq!(res.items[1].email, None);
+    assert_eq!(res.items[1].status.as_deref(), Some("active"));
+}
+
+#[tokio::test]
+async fn test_mock_list_users_forbidden() {
+    let mock_server = MockServer::start().await;
+
+    let err_payload = serde_json::json!({
+        "_type": "Error",
+        "errorIdentifier": "urn:openproject-org:api:v3:errors:MissingPermission",
+        "message": "You are not authorized to access this resource."
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/users"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(err_payload))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let err = client.list_users(1, 20, None, None).await.unwrap_err();
+    match err {
+        mcp_openproject::client::error::OpenProjectError::Forbidden(msg) => {
+            assert!(msg.contains("You are not authorized to access this resource."));
+            assert!(msg.contains("global user-listing permissions"));
+        }
+        other => panic!("Expected Forbidden error, got: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn test_mock_list_roles() {
+    let mock_server = MockServer::start().await;
+
+    let payload = serde_json::json!({
+        "_type": "Collection",
+        "total": 2,
+        "count": 2,
+        "_embedded": {
+            "elements": [
+                { "_type": "Role", "id": 3, "name": "Project admin" },
+                { "_type": "Role", "id": 9, "name": "Member" }
+            ]
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/roles"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(payload))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let roles = client.list_roles().await.unwrap();
+    assert_eq!(roles.len(), 2);
+    assert_eq!(roles[0].id, 3);
+    assert_eq!(roles[0].name, "Project admin");
+    assert_eq!(roles[1].id, 9);
+    assert_eq!(roles[1].name, "Member");
+}
+
+#[tokio::test]
+async fn test_mock_list_roles_empty_and_error() {
+    let mock_server = MockServer::start().await;
+
+    let empty_payload = serde_json::json!({
+        "_type": "Collection",
+        "total": 0,
+        "count": 0,
+        "_embedded": { "elements": [] }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/roles"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(empty_payload))
+        .up_to_n_times(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/roles"))
+        .respond_with(ResponseTemplate::new(500).set_body_string("Internal Server Error"))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let empty_roles = client.list_roles().await.unwrap();
+    assert!(empty_roles.is_empty());
+
+    let err = client.list_roles().await.unwrap_err();
+    assert!(matches!(
+        err,
+        mcp_openproject::client::error::OpenProjectError::Api { .. }
+    ));
+}
+
+#[tokio::test]
+async fn test_mock_list_roles_pagination() {
+    let mock_server = MockServer::start().await;
+
+    let page1_elements: Vec<_> = (1..=100)
+        .map(|i| serde_json::json!({ "_type": "Role", "id": i, "name": format!("Role {i}") }))
+        .collect();
+
+    let page1_payload = serde_json::json!({
+        "_type": "Collection",
+        "total": 101,
+        "count": 100,
+        "pageSize": 100,
+        "offset": 1,
+        "_embedded": { "elements": page1_elements }
+    });
+
+    let page2_payload = serde_json::json!({
+        "_type": "Collection",
+        "total": 101,
+        "count": 1,
+        "pageSize": 100,
+        "offset": 2,
+        "_embedded": {
+            "elements": [
+                { "_type": "Role", "id": 101, "name": "Role 101" }
+            ]
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/roles"))
+        .and(query_param("offset", "1"))
+        .and(query_param("pageSize", "100"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(page1_payload))
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/roles"))
+        .and(query_param("offset", "2"))
+        .and(query_param("pageSize", "100"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(page2_payload))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let roles = client.list_roles().await.unwrap();
+    assert_eq!(roles.len(), 101);
+    assert_eq!(roles[0].id, 1);
+    assert_eq!(roles[0].name, "Role 1");
+    assert_eq!(roles[100].id, 101);
+    assert_eq!(roles[100].name, "Role 101");
+}

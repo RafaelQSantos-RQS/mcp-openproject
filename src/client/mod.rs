@@ -11,9 +11,10 @@ use models::{
     ActivitySummary, CreateProjectRequest, CreateRelationRequest, CreateTimeEntryRequest,
     CreateVersionRequest, CreateWorkPackageRequest, CustomFieldSchema, CustomOptionSummary,
     HalActivity, HalCollection, HalCustomOption, HalMembership, HalPriority, HalProject,
-    HalRelation, HalSprint, HalStatus, HalTimeEntry, HalTimeEntryActivity, HalType, HalUser,
-    HalVersion, HalWorkPackage, MembershipSummary, PaginatedResponse, PrioritySummary,
-    ProjectSchemaSummary, ProjectSummary, RelationSummary, SprintSummary, StatusSummary,
+    HalRelation, HalRole, HalSprint, HalStatus, HalTimeEntry, HalTimeEntryActivity, HalType,
+    HalUser, HalVersion, HalWorkPackage, MembershipSummary, PaginatedResponse, PrioritySummary,
+    ProjectSchemaSummary, ProjectSummary, RelationSummary, RoleSummary, SprintSummary,
+    StatusSummary,
     TimeEntryActivitySummary, TimeEntrySummary, TypeSummary, UpdateProjectRequest,
     UpdateTimeEntryRequest, UpdateWorkPackageRequest, UserSummary, VersionSummary,
     WorkPackageSchemaSummary, WorkPackageSummary,
@@ -564,6 +565,93 @@ impl OpenProjectClient {
         let body = Self::handle_response(resp).await?;
         let user: HalUser = serde_json::from_str(&body)?;
         Ok(user.into())
+    }
+
+    /// Lists users with pagination and optional query/status filters
+    pub async fn list_users(
+        &self,
+        page: usize,
+        page_size: usize,
+        query: Option<&str>,
+        status: Option<&str>,
+    ) -> Result<PaginatedResponse<UserSummary>, OpenProjectError> {
+        let page = page.max(1);
+        let page_size = page_size.clamp(1, 100);
+
+        let mut req = self.request(Method::GET, "users").query(&[
+            ("offset", page.to_string()),
+            ("pageSize", page_size.to_string()),
+        ]);
+
+        let mut filters = Vec::new();
+        if let Some(q) = query.map(str::trim).filter(|s| !s.is_empty()) {
+            filters.push(json!({
+                "name": {
+                    "operator": "~",
+                    "values": [q]
+                }
+            }));
+        }
+        if let Some(st) = status.map(str::trim).filter(|s| !s.is_empty()) {
+            filters.push(json!({
+                "status": {
+                    "operator": "=",
+                    "values": [st]
+                }
+            }));
+        }
+        if !filters.is_empty() {
+            req = req.query(&[("filters", serde_json::to_string(&filters)?)]);
+        }
+
+        let resp = req.send().await?;
+        let body = match Self::handle_response(resp).await {
+            Ok(b) => b,
+            Err(OpenProjectError::Forbidden(msg)) => {
+                return Err(OpenProjectError::Forbidden(format!(
+                    "{msg} (listing users requires global user-listing permissions in OpenProject)"
+                )));
+            }
+            Err(e) => return Err(e),
+        };
+
+        let col: HalCollection<HalUser> = serde_json::from_str(&body)?;
+        Ok(PaginatedResponse {
+            total: col.total,
+            page,
+            page_size,
+            items: col.embedded.elements.into_iter().map(Into::into).collect(),
+        })
+    }
+
+    /// Lists all available roles in OpenProject (fetching all pages)
+    pub async fn list_roles(&self) -> Result<Vec<RoleSummary>, OpenProjectError> {
+        const PAGE_SIZE: usize = 100;
+        let mut offset = 1usize;
+        let mut roles = Vec::new();
+
+        loop {
+            let resp = self
+                .request(Method::GET, "roles")
+                .query(&[
+                    ("offset", offset.to_string()),
+                    ("pageSize", PAGE_SIZE.to_string()),
+                ])
+                .send()
+                .await?;
+            let body = Self::handle_response(resp).await?;
+            let col: HalCollection<HalRole> = serde_json::from_str(&body)?;
+
+            let page_count = col.embedded.elements.len();
+            roles.extend(col.embedded.elements.into_iter().map(Into::into));
+
+            if page_count == 0 || roles.len() >= col.total || page_count < PAGE_SIZE {
+                break;
+            }
+            offset += 1;
+        }
+
+        Ok(roles)
     }
 
     /// Lists users available to be assigned to work packages in a specific project

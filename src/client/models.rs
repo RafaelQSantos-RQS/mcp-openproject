@@ -262,6 +262,27 @@ impl From<HalStatus> for StatusSummary {
     }
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct HalRole {
+    pub id: i64,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct RoleSummary {
+    pub id: i64,
+    pub name: String,
+}
+
+impl From<HalRole> for RoleSummary {
+    fn from(r: HalRole) -> Self {
+        Self {
+            id: r.id,
+            name: r.name,
+        }
+    }
+}
+
 // -------------------------------------------------------------
 // Work Packages
 // -------------------------------------------------------------

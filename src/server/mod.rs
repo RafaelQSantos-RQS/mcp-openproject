@@ -19,9 +19,9 @@ use tools::{
     DeleteWorkPackageParams, GetCurrentUserParams, GetCustomOptionParams, GetProjectParams,
     GetProjectSchemaParams, GetSprintParams, GetVersionParams, GetWorkPackageParams,
     GetWorkPackageSchemaParams, ListPrioritiesParams, ListProjectAssigneesParams,
-    ListProjectTypesParams, ListProjectsParams, ListRelationsParams, ListSprintsParams,
-    ListStatusesParams, ListTimeEntriesParams, ListTimeEntryActivitiesParams, ListTypesParams,
-    ListVersionsParams, ListWorkPackageActivitiesParams, LogTimeParams, SearchWorkPackagesParams,
+    ListProjectTypesParams, ListProjectsParams, ListRelationsParams, ListRolesParams,
+    ListSprintsParams, ListStatusesParams, ListTimeEntriesParams, ListTimeEntryActivitiesParams,
+    ListTypesParams, ListUsersParams, ListVersionsParams, ListWorkPackageActivitiesParams, LogTimeParams, SearchWorkPackagesParams,
     UpdateProjectParams, UpdateTimeEntryParams, UpdateWorkPackageParams,
 };
 
@@ -365,6 +365,53 @@ impl OpenProjectServer {
     }
 
     #[tool(
+        name = "list_users",
+        description = "List or search OpenProject users with pagination and optional query (name/login/email) and status filters. Returns id, name, login, email (if visible), and status."
+    )]
+    pub async fn list_users(
+        &self,
+        Parameters(params): Parameters<ListUsersParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let page = params.page.unwrap_or(1);
+        let page_size = params.page_size.unwrap_or(20);
+        match self
+            .client
+            .list_users(
+                page,
+                page_size,
+                params.query.as_deref(),
+                params.status.as_deref(),
+            )
+            .await
+        {
+            Ok(users) => Ok(CallToolResult::structured(
+                serde_json::to_value(users).unwrap_or_default(),
+            )),
+            Err(err) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                "Failed to list users: {err}"
+            ))])),
+        }
+    }
+
+    #[tool(
+        name = "list_roles",
+        description = "List all available OpenProject roles (id and name) for use when adding project members"
+    )]
+    pub async fn list_roles(
+        &self,
+        _params: Parameters<ListRolesParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        match self.client.list_roles().await {
+            Ok(roles) => Ok(CallToolResult::structured(
+                serde_json::to_value(roles).unwrap_or_default(),
+            )),
+            Err(err) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                "Failed to list roles: {err}"
+            ))])),
+        }
+    }
+
+    #[tool(
         name = "list_project_assignees",
         description = "List all users eligible to be assigned to work packages in a specific project"
     )]
@@ -385,7 +432,7 @@ impl OpenProjectServer {
 
     #[tool(
         name = "add_project_member",
-        description = "Add a user as a member of a project with a role (default role_id: 9 for 'Member'), enabling them to be assigned to work packages in that project"
+        description = "Add a user as a member of a project with a role (default role_id: 9 for 'Member'), enabling them to be assigned to work packages in that project. Use list_users and list_roles to discover user_id and role_id when unknown."
     )]
     pub async fn add_project_member(
         &self,
