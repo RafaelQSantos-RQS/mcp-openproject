@@ -217,7 +217,7 @@ impl OpenProjectServer {
 
     #[tool(
         name = "create_work_package",
-        description = "Create a new work package in a project. Requires project_id, type_id, and subject. Use list_types to find available types."
+        description = "Create a new work package in a project. Requires project_id, type_id, and subject (use list_types to discover type_id). Supports optional fields such as description, status_id, priority_id, assignee_id, parent_id, sprint_id, version_id, start_date/due_date (YYYY-MM-DD), estimated_time and remaining_time (ISO 8601 duration e.g. 'PT1H', 'PT10M', or shorthand '1h', '10m'), percentage_done (0-100), and custom_fields."
     )]
     pub async fn create_work_package(
         &self,
@@ -254,7 +254,7 @@ impl OpenProjectServer {
 
     #[tool(
         name = "update_work_package",
-        description = "Update an existing work package. If lock_version is omitted, it is fetched automatically. Set project_id to move the work package to a different project."
+        description = "Update an existing work package by id. If lock_version is omitted, it is fetched automatically. Supports updating project_id (to move across projects), subject, description, type_id, status_id, priority_id, assignee_id, parent_id, sprint_id, version_id, start_date/due_date (YYYY-MM-DD), estimated_time and remaining_time (ISO 8601 duration e.g. 'PT1H', 'PT10M', or shorthand '1h', '10m'), percentage_done (0-100), comment, and custom_fields."
     )]
     pub async fn update_work_package(
         &self,

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 /// Parameters for listing projects
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ListProjectsParams {
     /// Page number (1-based, default: 1)
     pub page: Option<usize>,
@@ -15,6 +16,7 @@ pub struct ListProjectsParams {
 
 /// Parameters for retrieving a single project
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct GetProjectParams {
     /// Numeric project ID or string identifier (e.g. "12" or "my-project")
     pub id_or_identifier: String,
@@ -22,6 +24,7 @@ pub struct GetProjectParams {
 
 /// Parameters for updating an existing project
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UpdateProjectParams {
     /// Numeric project ID or string identifier (e.g. "117" or "my-project")
     pub id_or_identifier: String,
@@ -47,6 +50,7 @@ pub struct UpdateProjectParams {
 
 /// Parameters for listing types available in a project
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ListProjectTypesParams {
     /// Numeric Project ID
     pub project_id: i64,
@@ -54,6 +58,7 @@ pub struct ListProjectTypesParams {
 
 /// Parameters for creating a new project
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateProjectParams {
     /// Project name (1-255 characters)
     pub name: String,
@@ -71,6 +76,7 @@ pub struct CreateProjectParams {
 
 /// Parameters for searching and filtering work packages
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct SearchWorkPackagesParams {
     /// Search term in subject, ID, or description
     pub query: Option<String>,
@@ -102,6 +108,7 @@ pub struct SearchWorkPackagesParams {
 
 /// Parameters for getting a single work package by ID
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct GetWorkPackageParams {
     /// Work package ID
     pub id: i64,
@@ -109,6 +116,7 @@ pub struct GetWorkPackageParams {
 
 /// Parameters for creating a new work package
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateWorkPackageParams {
     /// Numeric Project ID where the work package will be created
     pub project_id: i64,
@@ -134,9 +142,9 @@ pub struct CreateWorkPackageParams {
     pub start_date: Option<String>,
     /// Due date in ISO format YYYY-MM-DD
     pub due_date: Option<String>,
-    /// Estimated time / total work (e.g. '4h', '2.5h', '30m', 'PT4H')
+    /// Estimated time / total work in ISO 8601 duration format (e.g. 'PT1H', 'PT10M', 'PT4H') or shorthand ('1h', '2.5h', '10m')
     pub estimated_time: Option<String>,
-    /// Remaining work time (e.g. '2h', '1h30m', 'PT2H')
+    /// Remaining work time in ISO 8601 duration format (e.g. 'PT2H', 'PT30M') or shorthand ('2h', '1h30m')
     pub remaining_time: Option<String>,
     /// Percentage completed (0 - 100)
     pub percentage_done: Option<i32>,
@@ -146,6 +154,7 @@ pub struct CreateWorkPackageParams {
 
 /// Parameters for updating an existing work package
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UpdateWorkPackageParams {
     /// ID of the work package to update
     pub id: i64,
@@ -175,9 +184,9 @@ pub struct UpdateWorkPackageParams {
     pub start_date: Option<String>,
     /// Due date in ISO format YYYY-MM-DD
     pub due_date: Option<String>,
-    /// Estimated time / total work (e.g. '4h', '2.5h', '30m', 'PT4H')
+    /// Estimated time / total work in ISO 8601 duration format (e.g. 'PT1H', 'PT10M', 'PT4H') or shorthand ('1h', '2.5h', '10m')
     pub estimated_time: Option<String>,
-    /// Remaining work time (e.g. '2h', '1h30m', 'PT2H')
+    /// Remaining work time in ISO 8601 duration format (e.g. 'PT2H', 'PT30M') or shorthand ('2h', '1h30m')
     pub remaining_time: Option<String>,
     /// Percentage completed (0 - 100)
     pub percentage_done: Option<i32>,
@@ -189,18 +198,22 @@ pub struct UpdateWorkPackageParams {
 
 /// Parameters for listing types (empty)
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ListTypesParams {}
 
 /// Parameters for listing statuses (empty)
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ListStatusesParams {}
 
 /// Parameters for getting current authenticated user (empty)
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct GetCurrentUserParams {}
 
 /// Parameters for listing/searching users
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ListUsersParams {
     /// Page number (1-based, default: 1)
     pub page: Option<usize>,
@@ -214,10 +227,12 @@ pub struct ListUsersParams {
 
 /// Parameters for listing available roles
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ListRolesParams {}
 
 /// Parameters for listing available assignees in a project
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ListProjectAssigneesParams {
     /// Numeric Project ID to list eligible assignees for
     pub project_id: i64,
@@ -263,6 +278,7 @@ pub struct DeleteProjectMemberParams {
 
 /// Parameters for listing available time entry activities
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ListTimeEntryActivitiesParams {
     /// Optional Project ID to discover activities available in that project
     pub project_id: Option<i64>,
@@ -272,6 +288,7 @@ pub struct ListTimeEntryActivitiesParams {
 
 /// Parameters for logging spent time on a work package
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LogTimeParams {
     /// Work package ID to log time against
     pub work_package_id: i64,
@@ -289,6 +306,7 @@ pub struct LogTimeParams {
 
 /// Parameters for listing sprints
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ListSprintsParams {
     /// Optional Project ID to list sprints belonging to that project
     pub project_id: Option<i64>,
@@ -296,6 +314,7 @@ pub struct ListSprintsParams {
 
 /// Parameters for getting sprint details
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct GetSprintParams {
     /// Numeric Sprint ID
     pub id: i64,
@@ -303,6 +322,7 @@ pub struct GetSprintParams {
 
 /// Parameters for creating a version / milestone in a project
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateVersionParams {
     /// Numeric Project ID where the version will be created
     pub project_id: i64,
@@ -322,6 +342,7 @@ pub struct CreateVersionParams {
 
 /// Parameters for listing versions
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ListVersionsParams {
     /// Optional Project ID to list versions belonging to that project. If omitted, lists all versions visible to the user.
     pub project_id: Option<i64>,
@@ -329,6 +350,7 @@ pub struct ListVersionsParams {
 
 /// Parameters for getting version details
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct GetVersionParams {
     /// Numeric Version ID
     pub id: i64,
@@ -336,6 +358,7 @@ pub struct GetVersionParams {
 
 /// Parameters for inspecting active work package schema and custom field options for a project/type
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct GetWorkPackageSchemaParams {
     /// Numeric Project ID to inspect active custom fields and allowed options for
     pub project_id: i64,
@@ -347,6 +370,7 @@ pub struct GetWorkPackageSchemaParams {
 
 /// Parameters for inspecting the project schema and custom field options
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct GetProjectSchemaParams {
     /// Whether to also include standard OpenProject fields (name, identifier, public, etc.) in the response (default: false)
     pub include_standard_fields: Option<bool>,
@@ -354,6 +378,7 @@ pub struct GetProjectSchemaParams {
 
 /// Parameters for retrieving a single custom option by ID
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct GetCustomOptionParams {
     /// Numeric Custom Option ID (e.g. 25 from /api/v3/custom_options/25)
     pub id: i64,
@@ -361,10 +386,12 @@ pub struct GetCustomOptionParams {
 
 /// Parameters for listing work package priorities (empty)
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ListPrioritiesParams {}
 
 /// Parameters for adding a comment to a work package
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AddWorkPackageCommentParams {
     /// Work package ID to comment on
     pub work_package_id: i64,
@@ -376,6 +403,7 @@ pub struct AddWorkPackageCommentParams {
 
 /// Parameters for listing activities and comments of a work package
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ListWorkPackageActivitiesParams {
     /// Work package ID
     pub work_package_id: i64,
@@ -383,6 +411,7 @@ pub struct ListWorkPackageActivitiesParams {
 
 /// Parameters for listing time entries
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
 pub struct ListTimeEntriesParams {
     /// Filter by Work Package ID
     pub work_package_id: Option<i64>,
@@ -402,6 +431,7 @@ pub struct ListTimeEntriesParams {
 
 /// Parameters for listing relations/dependencies of a work package
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ListRelationsParams {
     /// Work package ID
     pub work_package_id: i64,
@@ -409,6 +439,7 @@ pub struct ListRelationsParams {
 
 /// Parameters for creating a relation/dependency between two work packages
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CreateRelationParams {
     /// Source work package ID
     pub from_id: i64,
@@ -424,6 +455,7 @@ pub struct CreateRelationParams {
 
 /// Parameters for deleting a work package relation
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DeleteRelationParams {
     /// Numeric Relation ID
     pub id: i64,
@@ -431,6 +463,7 @@ pub struct DeleteRelationParams {
 
 /// Parameters for updating an existing time entry
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UpdateTimeEntryParams {
     /// ID of the time entry to update
     pub id: i64,
@@ -450,6 +483,7 @@ pub struct UpdateTimeEntryParams {
 
 /// Parameters for deleting a time entry
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DeleteTimeEntryParams {
     /// Numeric Time Entry ID
     pub id: i64,
@@ -457,6 +491,7 @@ pub struct DeleteTimeEntryParams {
 
 /// Parameters for deleting a work package
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DeleteWorkPackageParams {
     /// Work package ID to delete
     pub id: i64,

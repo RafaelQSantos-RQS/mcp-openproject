@@ -253,3 +253,88 @@ fn test_membership_management_params_reject_unknown_fields() {
     .unwrap();
     assert_eq!(valid_delete.membership_id, 45);
 }
+
+#[test]
+fn test_all_tools_have_strict_schemas_and_documentation() {
+    let config = Config::new("https://example.com".into(), "test-key".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+    let server = OpenProjectServer::new(client);
+
+    let tools = server.router().list_all();
+    assert_eq!(tools.len(), 39);
+
+    for tool in &tools {
+        let name = tool.name.as_ref();
+
+        let desc = tool
+            .description
+            .as_deref()
+            .unwrap_or_default()
+            .trim();
+        assert!(
+            !desc.is_empty(),
+            "Tool '{name}' must have a non-empty description"
+        );
+
+        assert_eq!(
+            tool.input_schema.get("additionalProperties"),
+            Some(&json!(false)),
+            "Tool '{name}' must set additionalProperties: false via #[serde(deny_unknown_fields)]"
+        );
+
+        if let Some(props) = tool
+            .input_schema
+            .get("properties")
+            .and_then(|v| v.as_object())
+        {
+            for (prop_name, prop_schema) in props {
+                let prop_desc = prop_schema
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .trim();
+                assert!(
+                    !prop_desc.is_empty(),
+                    "Tool '{name}' property '{prop_name}' must have a non-empty description"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn test_work_package_params_reject_unknown_fields() {
+    use mcp_openproject::server::tools::{CreateWorkPackageParams, UpdateWorkPackageParams};
+
+    let err = serde_json::from_value::<CreateWorkPackageParams>(json!({
+        "project_id": 1,
+        "type_id": 1,
+        "subject": "Test",
+        "estimated_hours": 2
+    }))
+    .unwrap_err();
+    assert!(err.to_string().contains("unknown field"));
+
+    let valid_create = serde_json::from_value::<CreateWorkPackageParams>(json!({
+        "project_id": 1,
+        "type_id": 1,
+        "subject": "Test",
+        "estimated_time": "PT1H"
+    }))
+    .unwrap();
+    assert_eq!(valid_create.estimated_time.as_deref(), Some("PT1H"));
+
+    let err = serde_json::from_value::<UpdateWorkPackageParams>(json!({
+        "id": 10,
+        "estimated_hours": "PT10M"
+    }))
+    .unwrap_err();
+    assert!(err.to_string().contains("unknown field"));
+
+    let valid_update = serde_json::from_value::<UpdateWorkPackageParams>(json!({
+        "id": 10,
+        "estimated_time": "PT10M"
+    }))
+    .unwrap();
+    assert_eq!(valid_update.estimated_time.as_deref(), Some("PT10M"));
+}
