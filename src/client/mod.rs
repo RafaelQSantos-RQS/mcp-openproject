@@ -666,6 +666,61 @@ impl OpenProjectClient {
         Ok(col.embedded.elements.into_iter().map(Into::into).collect())
     }
 
+    fn build_role_links(role_ids: &[i64]) -> Result<Vec<serde_json::Value>, OpenProjectError> {
+        if role_ids.is_empty() {
+            return Err(OpenProjectError::Validation(
+                "role_ids cannot be empty".into(),
+            ));
+        }
+        Ok(role_ids
+            .iter()
+            .map(|id| json!({ "href": format!("/api/v3/roles/{id}") }))
+            .collect())
+    }
+
+    /// Lists all memberships for a project (fetching all pages)
+    pub async fn list_project_members(
+        &self,
+        project_id: i64,
+    ) -> Result<Vec<MembershipSummary>, OpenProjectError> {
+        const PAGE_SIZE: usize = 100;
+        let mut offset = 1usize;
+        let mut memberships = Vec::new();
+        let filters = json!([
+            {
+                "project": {
+                    "operator": "=",
+                    "values": [project_id.to_string()]
+                }
+            }
+        ])
+        .to_string();
+
+        loop {
+            let resp = self
+                .request(Method::GET, "memberships")
+                .query(&[
+                    ("offset", offset.to_string()),
+                    ("pageSize", PAGE_SIZE.to_string()),
+                    ("filters", filters.clone()),
+                ])
+                .send()
+                .await?;
+            let body = Self::handle_response(resp).await?;
+            let col: HalCollection<HalMembership> = serde_json::from_str(&body)?;
+
+            let page_count = col.embedded.elements.len();
+            memberships.extend(col.embedded.elements.into_iter().map(Into::into));
+
+            if page_count == 0 || memberships.len() >= col.total || page_count < PAGE_SIZE {
+                break;
+            }
+            offset += 1;
+        }
+
+        Ok(memberships)
+    }
+
     /// Adds a user as a member of a project with one or more roles (default role_ids is [9]: Member)
     pub async fn add_project_member(
         &self,
@@ -673,19 +728,8 @@ impl OpenProjectClient {
         user_id: i64,
         role_ids: Option<Vec<i64>>,
     ) -> Result<MembershipSummary, OpenProjectError> {
-        let role_ids = match role_ids {
-            Some(ids) if ids.is_empty() => {
-                return Err(OpenProjectError::Validation(
-                    "role_ids cannot be empty".into(),
-                ));
-            }
-            Some(ids) => ids,
-            None => vec![9],
-        };
-        let roles: Vec<serde_json::Value> = role_ids
-            .into_iter()
-            .map(|id| json!({ "href": format!("/api/v3/roles/{id}") }))
-            .collect();
+        let role_ids = role_ids.unwrap_or_else(|| vec![9]);
+        let roles = Self::build_role_links(&role_ids)?;
         let body = json!({
             "_links": {
                 "project": { "href": format!("/api/v3/projects/{project_id}") },
@@ -704,6 +748,40 @@ impl OpenProjectClient {
         let resp_body = Self::handle_response(resp).await?;
         let membership: HalMembership = serde_json::from_str(&resp_body)?;
         Ok(membership.into())
+    }
+
+    /// Updates a project membership's roles (PATCH /api/v3/memberships/{membership_id})
+    pub async fn update_project_member(
+        &self,
+        membership_id: i64,
+        role_ids: Vec<i64>,
+    ) -> Result<MembershipSummary, OpenProjectError> {
+        let roles = Self::build_role_links(&role_ids)?;
+        let body = json!({
+            "_links": {
+                "roles": roles
+            }
+        });
+        let path = format!("memberships/{membership_id}");
+
+        let resp = self
+            .request(Method::PATCH, &path)
+            .header(header::CONTENT_TYPE, "application/json")
+            .json(&body)
+            .send()
+            .await?;
+
+        let resp_body = Self::handle_response(resp).await?;
+        let membership: HalMembership = serde_json::from_str(&resp_body)?;
+        Ok(membership.into())
+    }
+
+    /// Deletes a project membership by ID (DELETE /api/v3/memberships/{membership_id})
+    pub async fn delete_project_member(&self, membership_id: i64) -> Result<(), OpenProjectError> {
+        let path = format!("memberships/{membership_id}");
+        let resp = self.request(Method::DELETE, &path).send().await?;
+        Self::handle_response(resp).await?;
+        Ok(())
     }
 
     /// Lists time entry activities available for a project and/or work package

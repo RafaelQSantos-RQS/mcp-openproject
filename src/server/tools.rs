@@ -235,6 +235,32 @@ pub struct AddProjectMemberParams {
     pub role_ids: Option<Vec<i64>>,
 }
 
+/// Parameters for listing members of a project
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListProjectMembersParams {
+    /// Numeric Project ID to list memberships for
+    pub project_id: i64,
+}
+
+/// Parameters for updating a project member's roles
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateProjectMemberParams {
+    /// Numeric Membership ID to update
+    pub membership_id: i64,
+    /// Role IDs to assign to the membership (replaces existing roles)
+    pub role_ids: Vec<i64>,
+}
+
+/// Parameters for removing a member from a project
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteProjectMemberParams {
+    /// Numeric Membership ID to delete
+    pub membership_id: i64,
+}
+
 /// Parameters for listing available time entry activities
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
 pub struct ListTimeEntryActivitiesParams {

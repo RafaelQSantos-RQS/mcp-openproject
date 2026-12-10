@@ -14,7 +14,7 @@ fn test_server_registers_all_tools() {
     let server = OpenProjectServer::new(client);
 
     let tools = server.router().list_all();
-    assert_eq!(tools.len(), 36);
+    assert_eq!(tools.len(), 39);
 
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
     assert!(names.contains(&"list_users"));
@@ -36,6 +36,9 @@ fn test_server_registers_all_tools() {
     assert!(names.contains(&"get_current_user"));
     assert!(names.contains(&"list_project_assignees"));
     assert!(names.contains(&"add_project_member"));
+    assert!(names.contains(&"list_project_members"));
+    assert!(names.contains(&"update_project_member"));
+    assert!(names.contains(&"delete_project_member"));
     assert!(names.contains(&"list_time_entry_activities"));
     assert!(names.contains(&"list_time_entries"));
     assert!(names.contains(&"log_time"));
@@ -200,4 +203,53 @@ fn test_add_project_member_params_rejects_unknown_fields() {
     });
     let default_params = serde_json::from_value::<AddProjectMemberParams>(default_payload).unwrap();
     assert_eq!(default_params.role_ids, None);
+}
+
+#[test]
+fn test_membership_management_params_reject_unknown_fields() {
+    use mcp_openproject::server::tools::{
+        DeleteProjectMemberParams, ListProjectMembersParams, UpdateProjectMemberParams,
+    };
+
+    let err = serde_json::from_value::<ListProjectMembersParams>(json!({
+        "project_id": 10,
+        "extra": true
+    }))
+    .unwrap_err();
+    assert!(err.to_string().contains("unknown field"));
+
+    let valid_list = serde_json::from_value::<ListProjectMembersParams>(json!({
+        "project_id": 10
+    }))
+    .unwrap();
+    assert_eq!(valid_list.project_id, 10);
+
+    let err = serde_json::from_value::<UpdateProjectMemberParams>(json!({
+        "membership_id": 45,
+        "role_ids": [9, 11],
+        "extra": true
+    }))
+    .unwrap_err();
+    assert!(err.to_string().contains("unknown field"));
+
+    let valid_update = serde_json::from_value::<UpdateProjectMemberParams>(json!({
+        "membership_id": 45,
+        "role_ids": [9, 11]
+    }))
+    .unwrap();
+    assert_eq!(valid_update.membership_id, 45);
+    assert_eq!(valid_update.role_ids, vec![9, 11]);
+
+    let err = serde_json::from_value::<DeleteProjectMemberParams>(json!({
+        "membership_id": 45,
+        "extra": true
+    }))
+    .unwrap_err();
+    assert!(err.to_string().contains("unknown field"));
+
+    let valid_delete = serde_json::from_value::<DeleteProjectMemberParams>(json!({
+        "membership_id": 45
+    }))
+    .unwrap();
+    assert_eq!(valid_delete.membership_id, 45);
 }

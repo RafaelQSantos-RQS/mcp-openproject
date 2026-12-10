@@ -15,14 +15,16 @@ use rmcp::{
 };
 use tools::{
     AddProjectMemberParams, AddWorkPackageCommentParams, CreateProjectParams, CreateRelationParams,
-    CreateVersionParams, CreateWorkPackageParams, DeleteRelationParams, DeleteTimeEntryParams,
-    DeleteWorkPackageParams, GetCurrentUserParams, GetCustomOptionParams, GetProjectParams,
-    GetProjectSchemaParams, GetSprintParams, GetVersionParams, GetWorkPackageParams,
-    GetWorkPackageSchemaParams, ListPrioritiesParams, ListProjectAssigneesParams,
-    ListProjectTypesParams, ListProjectsParams, ListRelationsParams, ListRolesParams,
-    ListSprintsParams, ListStatusesParams, ListTimeEntriesParams, ListTimeEntryActivitiesParams,
-    ListTypesParams, ListUsersParams, ListVersionsParams, ListWorkPackageActivitiesParams, LogTimeParams, SearchWorkPackagesParams,
-    UpdateProjectParams, UpdateTimeEntryParams, UpdateWorkPackageParams,
+    CreateVersionParams, CreateWorkPackageParams, DeleteProjectMemberParams, DeleteRelationParams,
+    DeleteTimeEntryParams, DeleteWorkPackageParams, GetCurrentUserParams, GetCustomOptionParams,
+    GetProjectParams, GetProjectSchemaParams, GetSprintParams, GetVersionParams,
+    GetWorkPackageParams, GetWorkPackageSchemaParams, ListPrioritiesParams,
+    ListProjectAssigneesParams, ListProjectMembersParams, ListProjectTypesParams,
+    ListProjectsParams, ListRelationsParams, ListRolesParams, ListSprintsParams,
+    ListStatusesParams, ListTimeEntriesParams, ListTimeEntryActivitiesParams, ListTypesParams,
+    ListUsersParams, ListVersionsParams, ListWorkPackageActivitiesParams, LogTimeParams,
+    SearchWorkPackagesParams, UpdateProjectMemberParams, UpdateProjectParams,
+    UpdateTimeEntryParams, UpdateWorkPackageParams,
 };
 
 #[derive(Clone)]
@@ -449,6 +451,68 @@ impl OpenProjectServer {
             Err(err) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
                 "Failed to add user #{} to project #{}: {err}",
                 params.user_id, params.project_id
+            ))])),
+        }
+    }
+
+    #[tool(
+        name = "list_project_members",
+        description = "List all memberships for a project (membership ID, user, and assigned roles)"
+    )]
+    pub async fn list_project_members(
+        &self,
+        Parameters(params): Parameters<ListProjectMembersParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        match self.client.list_project_members(params.project_id).await {
+            Ok(members) => Ok(CallToolResult::structured(
+                serde_json::to_value(members).unwrap_or_default(),
+            )),
+            Err(err) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                "Failed to list members for project #{}: {err}",
+                params.project_id
+            ))])),
+        }
+    }
+
+    #[tool(
+        name = "update_project_member",
+        description = "Update the roles of an existing project membership by membership_id. Use list_project_members to discover membership_id and list_roles to discover role_ids."
+    )]
+    pub async fn update_project_member(
+        &self,
+        Parameters(params): Parameters<UpdateProjectMemberParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        match self
+            .client
+            .update_project_member(params.membership_id, params.role_ids)
+            .await
+        {
+            Ok(membership) => Ok(CallToolResult::structured(
+                serde_json::to_value(membership).unwrap_or_default(),
+            )),
+            Err(err) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                "Failed to update membership #{}: {err}",
+                params.membership_id
+            ))])),
+        }
+    }
+
+    #[tool(
+        name = "delete_project_member",
+        description = "Remove a member from a project by membership_id"
+    )]
+    pub async fn delete_project_member(
+        &self,
+        Parameters(params): Parameters<DeleteProjectMemberParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        match self.client.delete_project_member(params.membership_id).await {
+            Ok(()) => Ok(CallToolResult::structured(serde_json::json!({
+                "deleted": true,
+                "id": params.membership_id
+            }))),
+            Err(err) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                "Failed to delete membership #{}: {err}",
+                params.membership_id
             ))])),
         }
     }

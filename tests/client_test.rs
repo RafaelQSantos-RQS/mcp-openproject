@@ -579,6 +579,187 @@ async fn test_mock_add_project_member_empty_roles_error() {
 }
 
 #[tokio::test]
+async fn test_mock_list_project_members_pagination() {
+    let mock_server = MockServer::start().await;
+
+    let expected_filters = json!([
+        {
+            "project": {
+                "operator": "=",
+                "values": ["10"]
+            }
+        }
+    ])
+    .to_string();
+
+    let page1_elements: Vec<_> = (1..=100)
+        .map(|i| {
+            json!({
+                "_type": "Membership",
+                "id": i,
+                "_links": {
+                    "project": { "href": "/api/v3/projects/10", "title": "Demo Project" },
+                    "principal": { "href": format!("/api/v3/users/{}", i + 100), "title": format!("User {i}") },
+                    "roles": [
+                        { "href": "/api/v3/roles/9", "title": "Member" }
+                    ]
+                }
+            })
+        })
+        .collect();
+
+    let page1_payload = json!({
+        "_type": "Collection",
+        "total": 101,
+        "count": 100,
+        "pageSize": 100,
+        "offset": 1,
+        "_embedded": { "elements": page1_elements }
+    });
+
+    let page2_payload = json!({
+        "_type": "Collection",
+        "total": 101,
+        "count": 1,
+        "pageSize": 100,
+        "offset": 2,
+        "_embedded": {
+            "elements": [
+                {
+                    "_type": "Membership",
+                    "id": 101,
+                    "_links": {
+                        "project": { "href": "/api/v3/projects/10", "title": "Demo Project" },
+                        "principal": { "href": "/api/v3/users/201", "title": "User 101" },
+                        "roles": [
+                            { "href": "/api/v3/roles/9", "title": "Member" },
+                            { "href": "/api/v3/roles/11", "title": "Project Admin" }
+                        ]
+                    }
+                }
+            ]
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/memberships"))
+        .and(query_param("offset", "1"))
+        .and(query_param("pageSize", "100"))
+        .and(query_param("filters", expected_filters.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(page1_payload))
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/memberships"))
+        .and(query_param("offset", "2"))
+        .and(query_param("pageSize", "100"))
+        .and(query_param("filters", expected_filters.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(page2_payload))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let members = client.list_project_members(10).await.unwrap();
+    assert_eq!(members.len(), 101);
+    assert_eq!(members[0].id, 1);
+    assert_eq!(members[0].project_id, Some(10));
+    assert_eq!(members[0].project_name, Some("Demo Project".into()));
+    assert_eq!(members[0].user_id, Some(101));
+    assert_eq!(members[0].user_name, Some("User 1".into()));
+    assert_eq!(members[0].roles, vec!["Member".to_string()]);
+
+    assert_eq!(members[100].id, 101);
+    assert_eq!(members[100].user_id, Some(201));
+    assert_eq!(members[100].user_name, Some("User 101".into()));
+    assert_eq!(
+        members[100].roles,
+        vec!["Member".to_string(), "Project Admin".to_string()]
+    );
+}
+
+#[tokio::test]
+async fn test_mock_update_project_member() {
+    let mock_server = MockServer::start().await;
+
+    let expected_body = json!({
+        "_links": {
+            "roles": [
+                { "href": "/api/v3/roles/9" },
+                { "href": "/api/v3/roles/11" }
+            ]
+        }
+    });
+
+    let response_body = json!({
+        "_type": "Membership",
+        "id": 45,
+        "_links": {
+            "project": { "href": "/api/v3/projects/10", "title": "Demo Project" },
+            "principal": { "href": "/api/v3/users/8", "title": "Rafael Queiroz Santos" },
+            "roles": [
+                { "href": "/api/v3/roles/9", "title": "Member" },
+                { "href": "/api/v3/roles/11", "title": "Project Admin" }
+            ]
+        }
+    });
+
+    Mock::given(method("PATCH"))
+        .and(path("/api/v3/memberships/45"))
+        .and(wiremock::matchers::body_json(&expected_body))
+        .respond_with(ResponseTemplate::new(200).set_body_json(response_body))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let membership = client
+        .update_project_member(45, vec![9, 11])
+        .await
+        .unwrap();
+    assert_eq!(membership.id, 45);
+    assert_eq!(membership.project_id, Some(10));
+    assert_eq!(membership.user_id, Some(8));
+    assert_eq!(
+        membership.roles,
+        vec!["Member".to_string(), "Project Admin".to_string()]
+    );
+}
+
+#[tokio::test]
+async fn test_mock_update_project_member_empty_roles_error() {
+    let mock_server = MockServer::start().await;
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let err = client.update_project_member(45, vec![]).await.unwrap_err();
+    assert!(matches!(
+        err,
+        OpenProjectError::Validation(ref msg) if msg.contains("role_ids cannot be empty")
+    ));
+    assert!(mock_server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_mock_delete_project_member() {
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("DELETE"))
+        .and(path("/api/v3/memberships/45"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    client.delete_project_member(45).await.unwrap();
+}
+
+#[tokio::test]
 async fn test_mock_create_work_package_with_time_and_percentage() {
     let mock_server = MockServer::start().await;
 

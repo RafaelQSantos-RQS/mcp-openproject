@@ -38,6 +38,9 @@ Desenvolvido para permitir que assistentes de IA (Claude Desktop, Antigravity, C
 | `list_roles` | Lista os papéis (roles) disponíveis no OpenProject (`id` e `name`) | *(Nenhum)* |
 | `list_project_assignees` | Lista usuários elegíveis para receber atribuição de tarefas no projeto | `project_id` |
 | `add_project_member` | Associa um usuário a um projeto como membro com papel/role | `project_id`, `user_id`, `role_ids` (opcional, padrão: `[9]` para 'Member') |
+| `list_project_members` | Lista os membros de um projeto e seus respectivos papéis (`membership_id`, usuário e roles) | `project_id` |
+| `update_project_member` | Atualiza os papéis (roles) de uma associação de membro existente | `membership_id`, `role_ids` |
+| `delete_project_member` | Remove um membro de um projeto pelo ID da associação | `membership_id` |
 | `list_time_entry_activities` | Lista as atividades disponíveis para lançamento de horas (ex: Development, Specification) | `project_id` (opcional), `work_package_id` (opcional) |
 | `log_time` | Lança horas gastas em uma tarefa (apontamento de tempo com recálculo automático de `spentTime`) | `work_package_id`, `hours` (ex: `'2h'`, `'1.5h'`, `'30m'`, `'PT2H'`), `comment`, `spent_on`, `activity_id`, `user_id` |
 | `list_sprints` | Lista sprints cadastrados, com suporte a filtro por projeto | `project_id` (opcional) |
