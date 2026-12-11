@@ -373,6 +373,14 @@ impl OpenProjectClient {
         }
 
         if let Some(fields) = req.custom_fields {
+            let fields = if Self::needs_work_package_schema_resolution(&fields) {
+                let schema = self
+                    .get_work_package_schema(req.project_id, Some(req.type_id), false)
+                    .await?;
+                Self::resolve_work_package_custom_fields(fields, &schema.custom_fields)?
+            } else {
+                fields
+            };
             Self::apply_custom_fields(&mut body, fields);
         }
 
@@ -395,6 +403,7 @@ impl OpenProjectClient {
         req: UpdateWorkPackageRequest,
     ) -> Result<WorkPackageSummary, OpenProjectError> {
         // Auto-fetch lock_version if not provided
+        let mut fetched_wp: Option<WorkPackageSummary> = None;
         let current_lock_version = match req.lock_version {
             Some(v) => v,
             None => {
@@ -403,8 +412,43 @@ impl OpenProjectClient {
                     req.id
                 );
                 let current = self.get_work_package(req.id).await?;
-                current.lock_version
+                let lv = current.lock_version;
+                fetched_wp = Some(current);
+                lv
             }
+        };
+
+        let resolved_custom_fields = match req.custom_fields {
+            Some(fields) if Self::needs_work_package_schema_resolution(&fields) => {
+                let (wp_project_id, wp_type_id) = if let Some(ref wp) = fetched_wp {
+                    (wp.project_id, wp.type_id)
+                } else if req.project_id.is_some() && req.type_id.is_some() {
+                    (None, None)
+                } else {
+                    debug!(
+                        "Fetching work package {} to resolve custom_fields schema...",
+                        req.id
+                    );
+                    let current = self.get_work_package(req.id).await?;
+                    (current.project_id, current.type_id)
+                };
+
+                let effective_project_id = req.project_id.or(wp_project_id);
+                let effective_type_id = req.type_id.or(wp_type_id);
+
+                if let Some(project_id) = effective_project_id {
+                    let schema = self
+                        .get_work_package_schema(project_id, effective_type_id, false)
+                        .await?;
+                    Some(Self::resolve_work_package_custom_fields(
+                        fields,
+                        &schema.custom_fields,
+                    )?)
+                } else {
+                    Some(fields)
+                }
+            }
+            other => other,
         };
 
         let mut body = json!({
@@ -514,7 +558,7 @@ impl OpenProjectClient {
             body["_links"] = serde_json::Value::Object(links);
         }
 
-        if let Some(fields) = req.custom_fields {
+        if let Some(fields) = resolved_custom_fields {
             Self::apply_custom_fields(&mut body, fields);
         }
 
@@ -1189,20 +1233,198 @@ impl OpenProjectClient {
         ))
     }
 
+    fn is_hal_link_value(v: &serde_json::Value) -> bool {
+        if v.get("href").is_some() {
+            return true;
+        }
+        v.as_array().is_some_and(|arr| {
+            !arr.is_empty() && arr.iter().all(|item| item.get("href").is_some())
+        })
+    }
+
+    /// Returns true if any `customField*` entry requires schema lookup to resolve labels, scalars, nulls, or empty arrays
+    fn needs_work_package_schema_resolution(fields: &HashMap<String, serde_json::Value>) -> bool {
+        fields.iter().any(|(k, v)| {
+            k.starts_with("customField")
+                && !v.is_boolean()
+                && !Self::is_hal_link_value(v)
+                && Self::custom_option_id_links(v).is_none()
+        })
+    }
+
+    fn option_href(opt: &CustomOptionSummary) -> Option<String> {
+        if !opt.href.is_empty() {
+            Some(opt.href.clone())
+        } else {
+            opt.id.map(|id| format!("/api/v3/custom_options/{id}"))
+        }
+    }
+
+    fn resolve_custom_option_item(
+        field_schema: &CustomFieldSchema,
+        item: &serde_json::Value,
+    ) -> Result<serde_json::Value, OpenProjectError> {
+        if item.get("href").is_some() {
+            return Ok(item.clone());
+        }
+
+        let numeric_id = match item {
+            serde_json::Value::Number(n) => n.as_i64(),
+            serde_json::Value::String(s) => s.trim().parse::<i64>().ok(),
+            _ => None,
+        };
+
+        if let Some(id) = numeric_id {
+            if let Some(opt) = field_schema
+                .allowed_values
+                .iter()
+                .find(|opt| opt.id == Some(id))
+            {
+                if let Some(href) = Self::option_href(opt) {
+                    return Ok(json!({ "href": href }));
+                }
+            } else if field_schema.allowed_values.is_empty() {
+                return Ok(json!({ "href": format!("/api/v3/custom_options/{id}") }));
+            }
+        }
+
+        if let Some(label) = item.as_str() {
+            let trimmed = label.trim();
+            if let Some(opt) = field_schema
+                .allowed_values
+                .iter()
+                .find(|opt| opt.value == label || opt.value == trimmed)
+                .or_else(|| {
+                    field_schema
+                        .allowed_values
+                        .iter()
+                        .find(|opt| opt.value.eq_ignore_ascii_case(trimmed))
+                })
+                && let Some(href) = Self::option_href(opt)
+            {
+                return Ok(json!({ "href": href }));
+            }
+        }
+
+        let valid_options: Vec<String> = field_schema
+            .allowed_values
+            .iter()
+            .map(|opt| match opt.id {
+                Some(id) => format!("{} (id: {})", opt.value, id),
+                None => opt.value.clone(),
+            })
+            .collect();
+
+        Err(OpenProjectError::Validation(format!(
+            "Invalid value {} for custom field '{}' ({}). Valid options: [{}]",
+            item,
+            field_schema.key,
+            field_schema.name,
+            valid_options.join(", ")
+        )))
+    }
+
+    /// Resolves work package custom_fields (labels, IDs, nulls, empty arrays) using the active schema
+    fn resolve_work_package_custom_fields(
+        fields: HashMap<String, serde_json::Value>,
+        schema: &[CustomFieldSchema],
+    ) -> Result<HashMap<String, serde_json::Value>, OpenProjectError> {
+        let schema_map: HashMap<&str, &CustomFieldSchema> =
+            schema.iter().map(|s| (s.key.as_str(), s)).collect();
+
+        let mut out = HashMap::new();
+        let mut resolved_links = serde_json::Map::new();
+
+        for (k, v) in fields {
+            if k == "_links" {
+                if let Some(obj) = v.as_object() {
+                    for (lk, lv) in obj {
+                        resolved_links.insert(lk.clone(), lv.clone());
+                    }
+                } else {
+                    out.insert(k, v);
+                }
+                continue;
+            }
+
+            if !k.starts_with("customField") {
+                out.insert(k, v);
+                continue;
+            }
+
+            let Some(field_schema) = schema_map.get(k.as_str()).copied() else {
+                out.insert(k, v);
+                continue;
+            };
+
+            if field_schema.location != "_links" {
+                out.insert(k, v);
+                continue;
+            }
+
+            match field_schema.field_type.as_str() {
+                "[]CustomOption" => {
+                    if Self::is_hal_link_value(&v) {
+                        resolved_links.insert(k, v);
+                    } else if v.is_null() {
+                        resolved_links.insert(k, json!([]));
+                    } else if let Some(arr) = v.as_array() {
+                        let mut resolved = Vec::with_capacity(arr.len());
+                        for item in arr {
+                            resolved.push(Self::resolve_custom_option_item(field_schema, item)?);
+                        }
+                        resolved_links.insert(k, serde_json::Value::Array(resolved));
+                    } else if v.is_string() || v.is_number() {
+                        let item = Self::resolve_custom_option_item(field_schema, &v)?;
+                        resolved_links.insert(k, json!([item]));
+                    } else {
+                        return Err(OpenProjectError::Validation(format!(
+                            "Invalid value {} for custom field '{}' ({}): expected array, string, number, or null",
+                            v, field_schema.key, field_schema.name
+                        )));
+                    }
+                }
+                "CustomOption" => {
+                    if Self::is_hal_link_value(&v) {
+                        resolved_links.insert(k, v);
+                    } else if v.is_null() {
+                        resolved_links.insert(k, json!({ "href": null }));
+                    } else if v.is_string() || v.is_number() {
+                        let resolved = Self::resolve_custom_option_item(field_schema, &v)?;
+                        resolved_links.insert(k, resolved);
+                    } else {
+                        return Err(OpenProjectError::Validation(format!(
+                            "Invalid value {} for custom field '{}' ({}): expected string, number, HAL link, or null",
+                            v, field_schema.key, field_schema.name
+                        )));
+                    }
+                }
+                _ => {
+                    if v.is_null() {
+                        resolved_links.insert(k, json!({ "href": null }));
+                    } else if v.as_array().is_some_and(|arr| arr.is_empty())
+                        || Self::is_hal_link_value(&v)
+                    {
+                        resolved_links.insert(k, v);
+                    } else {
+                        out.insert(k, v);
+                    }
+                }
+            }
+        }
+
+        if !resolved_links.is_empty() {
+            out.insert("_links".into(), serde_json::Value::Object(resolved_links));
+        }
+
+        Ok(out)
+    }
+
     /// Merges custom_fields into a request body, routing HAL link values into `_links`
     fn apply_custom_fields(
         body: &mut serde_json::Value,
         fields: HashMap<String, serde_json::Value>,
     ) {
-        let is_hal_link_value = |v: &serde_json::Value| -> bool {
-            if v.get("href").is_some() {
-                return true;
-            }
-            v.as_array().is_some_and(|arr| {
-                !arr.is_empty() && arr.iter().all(|item| item.get("href").is_some())
-            })
-        };
-
         for (k, v) in fields {
             if k == "_links" {
                 if let Some(extra_links) = v.as_object() {
@@ -1222,7 +1444,7 @@ impl OpenProjectClient {
                     v
                 };
 
-                if is_hal_link_value(&v) {
+                if Self::is_hal_link_value(&v) {
                     if body.get("_links").and_then(|l| l.as_object()).is_none() {
                         body["_links"] = json!({});
                     }

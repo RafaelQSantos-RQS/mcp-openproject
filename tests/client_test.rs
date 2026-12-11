@@ -2294,3 +2294,350 @@ async fn test_mock_list_roles_pagination() {
     assert_eq!(roles[100].id, 101);
     assert_eq!(roles[100].name, "Role 101");
 }
+
+fn sample_wp_form_schema() -> serde_json::Value {
+    json!({
+        "_type": "Form",
+        "_embedded": {
+            "schema": {
+                "_type": "Schema",
+                "customField11": {
+                    "type": "[]CustomOption",
+                    "name": "Área técnica",
+                    "required": false,
+                    "hasDefault": false,
+                    "writable": true,
+                    "location": "_links",
+                    "_embedded": {
+                        "allowedValues": [
+                            {
+                                "_type": "CustomOption",
+                                "id": 25,
+                                "value": "Backend",
+                                "_links": {
+                                    "self": { "href": "/api/v3/custom_options/25", "title": "Backend" }
+                                }
+                            },
+                            {
+                                "_type": "CustomOption",
+                                "id": 26,
+                                "value": "DevOps",
+                                "_links": {
+                                    "self": { "href": "/api/v3/custom_options/26", "title": "DevOps" }
+                                }
+                            }
+                        ]
+                    }
+                },
+                "customField31": {
+                    "type": "CustomOption",
+                    "name": "Stack Principal",
+                    "required": false,
+                    "hasDefault": false,
+                    "writable": true,
+                    "location": "_links",
+                    "_links": {
+                        "allowedValues": [
+                            { "href": "/api/v3/custom_options/25", "title": "Backend" },
+                            { "href": "/api/v3/custom_options/26", "title": "DevOps" }
+                        ]
+                    }
+                }
+            }
+        }
+    })
+}
+
+#[tokio::test]
+async fn test_mock_update_work_package_multi_custom_option_by_label() {
+    let mock_server = MockServer::start().await;
+
+    let get_wp_body = json!({
+        "id": 100,
+        "lockVersion": 5,
+        "subject": "Original Subject",
+        "_links": {
+            "project": { "href": "/api/v3/projects/80", "title": "Main Project" },
+            "type": { "href": "/api/v3/types/1", "title": "Task" }
+        }
+    });
+
+    let expected_patch_body = json!({
+        "lockVersion": 5,
+        "_links": {
+            "customField11": [
+                { "href": "/api/v3/custom_options/26" }
+            ]
+        }
+    });
+
+    let patch_wp_body = json!({
+        "id": 100,
+        "lockVersion": 6,
+        "subject": "Original Subject",
+        "_links": {
+            "project": { "href": "/api/v3/projects/80", "title": "Main Project" },
+            "type": { "href": "/api/v3/types/1", "title": "Task" },
+            "customField11": [
+                { "href": "/api/v3/custom_options/26", "title": "DevOps" }
+            ]
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/work_packages/100"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(get_wp_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/api/v3/projects/80/work_packages/form"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(sample_wp_form_schema()))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("PATCH"))
+        .and(path("/api/v3/work_packages/100"))
+        .and(wiremock::matchers::body_json(&expected_patch_body))
+        .respond_with(ResponseTemplate::new(200).set_body_json(patch_wp_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let mut custom_fields = std::collections::HashMap::new();
+    custom_fields.insert("customField11".into(), json!(["DevOps"]));
+
+    let updated = client
+        .update_work_package(UpdateWorkPackageRequest {
+            id: 100,
+            custom_fields: Some(custom_fields),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(updated.id, 100);
+    assert_eq!(updated.lock_version, 6);
+    assert_eq!(
+        updated.custom_fields.get("customField11"),
+        Some(&json!(["DevOps"]))
+    );
+}
+
+#[tokio::test]
+async fn test_mock_update_work_package_single_custom_option_by_label() {
+    let mock_server = MockServer::start().await;
+
+    let get_wp_body = json!({
+        "id": 100,
+        "lockVersion": 5,
+        "subject": "Original Subject",
+        "_links": {
+            "project": { "href": "/api/v3/projects/80", "title": "Main Project" },
+            "type": { "href": "/api/v3/types/1", "title": "Task" }
+        }
+    });
+
+    let expected_patch_body = json!({
+        "lockVersion": 5,
+        "_links": {
+            "customField31": { "href": "/api/v3/custom_options/25" }
+        }
+    });
+
+    let patch_wp_body = json!({
+        "id": 100,
+        "lockVersion": 6,
+        "subject": "Original Subject",
+        "_links": {
+            "project": { "href": "/api/v3/projects/80", "title": "Main Project" },
+            "type": { "href": "/api/v3/types/1", "title": "Task" },
+            "customField31": { "href": "/api/v3/custom_options/25", "title": "Backend" }
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/work_packages/100"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(get_wp_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/api/v3/projects/80/work_packages/form"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(sample_wp_form_schema()))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("PATCH"))
+        .and(path("/api/v3/work_packages/100"))
+        .and(wiremock::matchers::body_json(&expected_patch_body))
+        .respond_with(ResponseTemplate::new(200).set_body_json(patch_wp_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let mut custom_fields = std::collections::HashMap::new();
+    custom_fields.insert("customField31".into(), json!("Backend"));
+
+    let updated = client
+        .update_work_package(UpdateWorkPackageRequest {
+            id: 100,
+            lock_version: Some(5),
+            custom_fields: Some(custom_fields),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(updated.id, 100);
+    assert_eq!(
+        updated.custom_fields.get("customField31"),
+        Some(&json!("Backend"))
+    );
+}
+
+#[tokio::test]
+async fn test_mock_update_work_package_clear_multi_custom_option_with_empty_array() {
+    let mock_server = MockServer::start().await;
+
+    let get_wp_body = json!({
+        "id": 100,
+        "lockVersion": 5,
+        "subject": "Original Subject",
+        "_links": {
+            "project": { "href": "/api/v3/projects/80", "title": "Main Project" },
+            "type": { "href": "/api/v3/types/1", "title": "Task" }
+        }
+    });
+
+    let expected_patch_body = json!({
+        "lockVersion": 5,
+        "_links": {
+            "customField11": []
+        }
+    });
+
+    let patch_wp_body = json!({
+        "id": 100,
+        "lockVersion": 6,
+        "subject": "Original Subject",
+        "_links": {
+            "project": { "href": "/api/v3/projects/80", "title": "Main Project" },
+            "type": { "href": "/api/v3/types/1", "title": "Task" },
+            "customField11": []
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/work_packages/100"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(get_wp_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/api/v3/projects/80/work_packages/form"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(sample_wp_form_schema()))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("PATCH"))
+        .and(path("/api/v3/work_packages/100"))
+        .and(wiremock::matchers::body_json(&expected_patch_body))
+        .respond_with(ResponseTemplate::new(200).set_body_json(patch_wp_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let mut custom_fields = std::collections::HashMap::new();
+    custom_fields.insert("customField11".into(), json!([]));
+
+    let updated = client
+        .update_work_package(UpdateWorkPackageRequest {
+            id: 100,
+            lock_version: Some(5),
+            custom_fields: Some(custom_fields),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(updated.id, 100);
+    assert_eq!(updated.lock_version, 6);
+    assert!(!updated.custom_fields.contains_key("customField11"));
+}
+
+#[tokio::test]
+async fn test_mock_update_work_package_invalid_custom_option_fails_without_patch() {
+    let mock_server = MockServer::start().await;
+
+    let get_wp_body = json!({
+        "id": 100,
+        "lockVersion": 5,
+        "subject": "Original Subject",
+        "_links": {
+            "project": { "href": "/api/v3/projects/80", "title": "Main Project" },
+            "type": { "href": "/api/v3/types/1", "title": "Task" }
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/work_packages/100"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(get_wp_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/api/v3/projects/80/work_packages/form"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(sample_wp_form_schema()))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("PATCH"))
+        .and(path("/api/v3/work_packages/100"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let mut custom_fields = std::collections::HashMap::new();
+    custom_fields.insert("customField11".into(), json!(["Inexistente"]));
+
+    let err = client
+        .update_work_package(UpdateWorkPackageRequest {
+            id: 100,
+            custom_fields: Some(custom_fields),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err();
+
+    match err {
+        OpenProjectError::Validation(msg) => {
+            assert!(msg.contains("customField11"));
+            assert!(msg.contains("Inexistente"));
+            assert!(msg.contains("Backend"));
+            assert!(msg.contains("DevOps"));
+        }
+        other => panic!("Expected Validation error, got: {other:?}"),
+    }
+}

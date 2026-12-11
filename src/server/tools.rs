@@ -148,7 +148,7 @@ pub struct CreateWorkPackageParams {
     pub remaining_time: Option<String>,
     /// Percentage completed (0 - 100)
     pub percentage_done: Option<i32>,
-    /// Custom fields key-value map. Scalar/text fields (e.g. {"customField12": true}) go at root; HAL link fields (e.g. {"customField11": [{"href": "/api/v3/custom_options/25"}]}) are automatically placed under _links. Use `get_work_package_schema` to discover keys and allowed options.
+    /// Custom fields key-value map. Scalar/text fields (e.g. {"customField12": true}) go at root. For `CustomOption` / `[]CustomOption` fields, accepts HAL links (e.g. `[{"href": "/api/v3/custom_options/25"}]`), numeric IDs (`[25]` / `25`), or option names/labels (e.g. `["DevOps"]` / `"Backend"`), which are automatically resolved via schema and placed under `_links`. Use `get_work_package_schema` to discover keys and allowed options.
     pub custom_fields: Option<HashMap<String, serde_json::Value>>,
 }
 
@@ -192,7 +192,7 @@ pub struct UpdateWorkPackageParams {
     pub percentage_done: Option<i32>,
     /// Optional comment to record in the work package activity history alongside the update (markdown supported)
     pub comment: Option<String>,
-    /// Custom fields key-value map. Scalar/text fields go at root; HAL link fields (e.g. {"customField11": [{"href": "/api/v3/custom_options/25"}]}) are automatically placed under _links.
+    /// Custom fields key-value map. Scalar/text fields go at root. For `CustomOption` / `[]CustomOption` fields, accepts HAL links (e.g. `[{"href": "/api/v3/custom_options/25"}]`), numeric IDs (`[25]` / `25`), or option names/labels (e.g. `["DevOps"]` / `"Backend"`), which are automatically resolved via schema and placed under `_links`. Pass `[]` (for `[]CustomOption`) or `null` to clear.
     pub custom_fields: Option<HashMap<String, serde_json::Value>>,
 }
 
