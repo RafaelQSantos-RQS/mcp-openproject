@@ -18,12 +18,12 @@ use tools::{
     CreateVersionParams, CreateWorkPackageParams, DeleteProjectMemberParams, DeleteRelationParams,
     DeleteTimeEntryParams, DeleteWorkPackageParams, GetCurrentUserParams, GetCustomOptionParams,
     GetProjectParams, GetProjectSchemaParams, GetSprintParams, GetVersionParams,
-    GetWorkPackageParams, GetWorkPackageSchemaParams, ListPrioritiesParams,
-    ListProjectAssigneesParams, ListProjectMembersParams, ListProjectTypesParams,
-    ListProjectsParams, ListRelationsParams, ListRolesParams, ListSprintsParams,
-    ListStatusesParams, ListTimeEntriesParams, ListTimeEntryActivitiesParams, ListTypesParams,
-    ListUsersParams, ListVersionsParams, ListWorkPackageActivitiesParams, LogTimeParams,
-    SearchWorkPackagesParams, UpdateProjectMemberParams, UpdateProjectParams,
+    GetWorkPackageParams, GetWorkPackageSchemaParams, ListBacklogBucketsParams,
+    ListPrioritiesParams, ListProjectAssigneesParams, ListProjectMembersParams,
+    ListProjectTypesParams, ListProjectsParams, ListRelationsParams, ListRolesParams,
+    ListSprintsParams, ListStatusesParams, ListTimeEntriesParams, ListTimeEntryActivitiesParams,
+    ListTypesParams, ListUsersParams, ListVersionsParams, ListWorkPackageActivitiesParams,
+    LogTimeParams, SearchWorkPackagesParams, UpdateProjectMemberParams, UpdateProjectParams,
     UpdateTimeEntryParams, UpdateWorkPackageParams,
 };
 
@@ -156,7 +156,7 @@ impl OpenProjectServer {
 
     #[tool(
         name = "search_work_packages",
-        description = "Search, filter, and list work packages (tasks, bugs, milestones) with optional text query, project ID, type, and status"
+        description = "Search, filter, and list work packages (tasks, bugs, milestones) with optional text query, project ID, type, status, assignee, sprint_id, backlog_bucket_id, version_id, and date ranges"
     )]
     pub async fn search_work_packages(
         &self,
@@ -169,6 +169,7 @@ impl OpenProjectServer {
             .with_status(params.status.as_deref())
             .with_assignee_id(params.assignee_id)
             .with_sprint_id(params.sprint_id)
+            .with_backlog_bucket_id(params.backlog_bucket_id)
             .with_version_id(params.version_id)
             .with_due_date_range(
                 params.due_date_from.as_deref(),
@@ -217,7 +218,7 @@ impl OpenProjectServer {
 
     #[tool(
         name = "create_work_package",
-        description = "Create a new work package in a project. Requires project_id, type_id, and subject (use list_types to discover type_id). Supports optional fields such as description, status_id, priority_id, assignee_id, parent_id, sprint_id, version_id, start_date/due_date (YYYY-MM-DD), estimated_time and remaining_time (ISO 8601 duration e.g. 'PT1H', 'PT10M', or shorthand '1h', '10m'), percentage_done (0-100), and custom_fields."
+        description = "Create a new work package in a project. Requires project_id, type_id, and subject (use list_types to discover type_id). Supports optional fields such as description, status_id, priority_id, assignee_id, parent_id, sprint_id, backlog_bucket_id, version_id, start_date/due_date (YYYY-MM-DD), estimated_time and remaining_time (ISO 8601 duration e.g. 'PT1H', 'PT10M', or shorthand '1h', '10m'), percentage_done (0-100), and custom_fields."
     )]
     pub async fn create_work_package(
         &self,
@@ -233,6 +234,7 @@ impl OpenProjectServer {
             assignee_id: params.assignee_id,
             parent_id: params.parent_id,
             sprint_id: params.sprint_id,
+            backlog_bucket_id: params.backlog_bucket_id,
             version_id: params.version_id,
             start_date: params.start_date,
             due_date: params.due_date,
@@ -254,7 +256,7 @@ impl OpenProjectServer {
 
     #[tool(
         name = "update_work_package",
-        description = "Update an existing work package by id. If lock_version is omitted, it is fetched automatically. Supports updating project_id (to move across projects), subject, description, type_id, status_id, priority_id, assignee_id, parent_id, sprint_id, version_id, start_date/due_date (YYYY-MM-DD), estimated_time and remaining_time (ISO 8601 duration e.g. 'PT1H', 'PT10M', or shorthand '1h', '10m'), percentage_done (0-100), comment, and custom_fields."
+        description = "Update an existing work package by id. If lock_version is omitted, it is fetched automatically. Supports updating project_id (to move across projects), subject, description, type_id, status_id, priority_id, assignee_id, parent_id, sprint_id, backlog_bucket_id, version_id, start_date/due_date (YYYY-MM-DD), estimated_time and remaining_time (ISO 8601 duration e.g. 'PT1H', 'PT10M', or shorthand '1h', '10m'), percentage_done (0-100), comment, and custom_fields."
     )]
     pub async fn update_work_package(
         &self,
@@ -273,6 +275,7 @@ impl OpenProjectServer {
             assignee_id: params.assignee_id,
             parent_id: params.parent_id,
             sprint_id: params.sprint_id,
+            backlog_bucket_id: params.backlog_bucket_id,
             version_id: params.version_id,
             start_date: params.start_date,
             due_date: params.due_date,
@@ -581,6 +584,24 @@ impl OpenProjectServer {
             )),
             Err(err) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
                 "Failed to list sprints: {err}"
+            ))])),
+        }
+    }
+
+    #[tool(
+        name = "list_backlog_buckets",
+        description = "List backlog buckets, optionally filtered by project ID. Returns bucket details including ID, name, position, and defining project."
+    )]
+    pub async fn list_backlog_buckets(
+        &self,
+        Parameters(params): Parameters<ListBacklogBucketsParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        match self.client.list_backlog_buckets(params.project_id).await {
+            Ok(buckets) => Ok(CallToolResult::structured(
+                serde_json::to_value(buckets).unwrap_or_default(),
+            )),
+            Err(err) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                "Failed to list backlog buckets: {err}"
             ))])),
         }
     }

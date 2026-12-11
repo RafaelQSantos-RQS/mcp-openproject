@@ -44,7 +44,7 @@ pub struct UpdateProjectParams {
     pub active: Option<bool>,
     /// Optional parent project ID (0 or negative removes the parent, making it a top-level project)
     pub parent_id: Option<i64>,
-    /// Custom fields key-value map. Scalar/text fields go at root; HAL link fields (e.g. {"customField10": {"href": "/api/v3/custom_options/25"}}) are automatically placed under _links. Use `get_project_schema` to discover keys and allowed options.
+    /// Custom fields key-value map. Scalar/text fields go at root. For `CustomOption` / `[]CustomOption` fields, accepts HAL links (e.g. `[{"href": "/api/v3/custom_options/25"}]`), numeric IDs (`[25]` / `25`), or option names/labels (e.g. `["DevOps"]` / `"Backend"`), which are automatically resolved via `get_project_schema` and placed under `_links`. Pass `[]` (for `[]CustomOption`) or `null` to clear. Use `get_project_schema` to discover keys and allowed options.
     pub custom_fields: Option<HashMap<String, serde_json::Value>>,
 }
 
@@ -70,7 +70,7 @@ pub struct CreateProjectParams {
     pub public: Option<bool>,
     /// Optional parent project ID (creates this project as a subproject)
     pub parent_id: Option<i64>,
-    /// Custom fields key-value map. Scalar/text fields go at root; HAL link fields (e.g. {"customField31": {"href": "/api/v3/custom_options/25"}}) are automatically placed under _links. Use `get_project_schema` to discover keys, required flags and allowed options.
+    /// Custom fields key-value map. Scalar/text fields go at root. For `CustomOption` / `[]CustomOption` fields, accepts HAL links (e.g. `[{"href": "/api/v3/custom_options/25"}]`), numeric IDs (`[25]` / `25`), or option names/labels (e.g. `["DevOps"]` / `"Backend"`), which are automatically resolved via `get_project_schema` and placed under `_links`. Pass `[]` (for `[]CustomOption`) or `null` to clear. Use `get_project_schema` to discover keys, required flags and allowed options.
     pub custom_fields: Option<HashMap<String, serde_json::Value>>,
 }
 
@@ -90,6 +90,8 @@ pub struct SearchWorkPackagesParams {
     pub assignee_id: Option<i64>,
     /// Filter by Sprint ID
     pub sprint_id: Option<i64>,
+    /// Filter by Backlog Bucket ID
+    pub backlog_bucket_id: Option<i64>,
     /// Filter by Version ID
     pub version_id: Option<i64>,
     /// Filter by due date >= YYYY-MM-DD
@@ -136,6 +138,8 @@ pub struct CreateWorkPackageParams {
     pub parent_id: Option<i64>,
     /// Optional Sprint ID to assign this work package to a sprint
     pub sprint_id: Option<i64>,
+    /// Optional Backlog Bucket ID to assign this work package to a backlog bucket
+    pub backlog_bucket_id: Option<i64>,
     /// Optional Version ID to assign this work package to a version / milestone
     pub version_id: Option<i64>,
     /// Start date in ISO format YYYY-MM-DD
@@ -178,6 +182,8 @@ pub struct UpdateWorkPackageParams {
     pub parent_id: Option<i64>,
     /// New Sprint ID (or 0 / negative to remove from sprint)
     pub sprint_id: Option<i64>,
+    /// New Backlog Bucket ID (or 0 / negative to remove from backlog bucket)
+    pub backlog_bucket_id: Option<i64>,
     /// New Version ID (or 0 / negative to remove from version)
     pub version_id: Option<i64>,
     /// Start date in ISO format YYYY-MM-DD
@@ -309,6 +315,14 @@ pub struct LogTimeParams {
 #[serde(deny_unknown_fields)]
 pub struct ListSprintsParams {
     /// Optional Project ID to list sprints belonging to that project
+    pub project_id: Option<i64>,
+}
+
+/// Parameters for listing backlog buckets
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListBacklogBucketsParams {
+    /// Optional Project ID to list backlog buckets belonging to that project
     pub project_id: Option<i64>,
 }
 

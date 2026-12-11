@@ -337,6 +337,8 @@ pub struct WorkPackageSummary {
     pub parent_id: Option<i64>,
     pub sprint_id: Option<i64>,
     pub sprint_name: Option<String>,
+    pub backlog_bucket_id: Option<i64>,
+    pub backlog_bucket_name: Option<String>,
     pub version_id: Option<i64>,
     pub version_name: Option<String>,
     pub start_date: Option<String>,
@@ -394,6 +396,7 @@ impl From<HalWorkPackage> for WorkPackageSummary {
         let (author_id, author_name) = get_link_info("author");
         let (parent_id, _) = get_link_info("parent");
         let (sprint_id, sprint_name) = get_link_info("sprint");
+        let (backlog_bucket_id, backlog_bucket_name) = get_link_info("backlogBucket");
         let (mut version_id, mut version_name) = get_link_info("version");
         if version_id.is_none() {
             let (vid, vname) = get_link_info("targetVersions");
@@ -457,6 +460,8 @@ impl From<HalWorkPackage> for WorkPackageSummary {
             parent_id,
             sprint_id,
             sprint_name,
+            backlog_bucket_id,
+            backlog_bucket_name,
             version_id,
             version_name,
             start_date: wp.start_date,
@@ -487,6 +492,7 @@ pub struct CreateWorkPackageRequest {
     pub assignee_id: Option<i64>,
     pub parent_id: Option<i64>,
     pub sprint_id: Option<i64>,
+    pub backlog_bucket_id: Option<i64>,
     pub version_id: Option<i64>,
     pub start_date: Option<String>,
     pub due_date: Option<String>,
@@ -509,6 +515,7 @@ pub struct UpdateWorkPackageRequest {
     pub assignee_id: Option<i64>,
     pub parent_id: Option<i64>,
     pub sprint_id: Option<i64>,
+    pub backlog_bucket_id: Option<i64>,
     pub version_id: Option<i64>,
     pub start_date: Option<String>,
     pub due_date: Option<String>,
@@ -835,6 +842,73 @@ impl From<HalSprint> for SprintSummary {
             project_name,
             created_at: s.created_at,
             updated_at: s.updated_at,
+        }
+    }
+}
+
+// -------------------------------------------------------------
+// Backlog Buckets
+// -------------------------------------------------------------
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct HalBacklogBucket {
+    pub id: i64,
+    pub name: String,
+    pub position: Option<i64>,
+    #[serde(rename = "createdAt")]
+    pub created_at: Option<String>,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: Option<String>,
+    #[serde(rename = "_links", default)]
+    pub links: HashMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct BacklogBucketSummary {
+    pub id: i64,
+    pub name: String,
+    pub position: Option<i64>,
+    pub project_id: Option<i64>,
+    pub project_name: Option<String>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+}
+
+fn extract_link_id_title(
+    links: &HashMap<String, serde_json::Value>,
+    key: &str,
+) -> (Option<i64>, Option<String>) {
+    let Some(obj) = links.get(key).and_then(|v| v.as_object()) else {
+        return (None, None);
+    };
+    let href = obj.get("href").and_then(|h| h.as_str());
+    let title = obj
+        .get("title")
+        .and_then(|t| t.as_str())
+        .map(ToString::to_string);
+    let id = href.and_then(|h| {
+        h.trim_end_matches('/')
+            .rsplit('/')
+            .next()?
+            .parse::<i64>()
+            .ok()
+    });
+    (id, title)
+}
+
+impl From<HalBacklogBucket> for BacklogBucketSummary {
+    fn from(b: HalBacklogBucket) -> Self {
+        let (ws_id, ws_name) = extract_link_id_title(&b.links, "definingWorkspace");
+        let (proj_id, proj_name) = extract_link_id_title(&b.links, "project");
+
+        Self {
+            id: b.id,
+            name: b.name,
+            position: b.position,
+            project_id: ws_id.or(proj_id),
+            project_name: ws_name.or(proj_name),
+            created_at: b.created_at,
+            updated_at: b.updated_at,
         }
     }
 }

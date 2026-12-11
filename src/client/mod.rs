@@ -8,16 +8,16 @@ use duration::parse_duration;
 use error::OpenProjectError;
 use filters::{TimeEntryFilterBuilder, WorkPackageFilterBuilder};
 use models::{
-    ActivitySummary, CreateProjectRequest, CreateRelationRequest, CreateTimeEntryRequest,
-    CreateVersionRequest, CreateWorkPackageRequest, CustomFieldSchema, CustomOptionSummary,
-    HalActivity, HalCollection, HalCustomOption, HalMembership, HalPriority, HalProject,
-    HalRelation, HalRole, HalSprint, HalStatus, HalTimeEntry, HalTimeEntryActivity, HalType,
-    HalUser, HalVersion, HalWorkPackage, MembershipSummary, PaginatedResponse, PrioritySummary,
-    ProjectSchemaSummary, ProjectSummary, RelationSummary, RoleSummary, SprintSummary,
-    StatusSummary,
-    TimeEntryActivitySummary, TimeEntrySummary, TypeSummary, UpdateProjectRequest,
-    UpdateTimeEntryRequest, UpdateWorkPackageRequest, UserSummary, VersionSummary,
-    WorkPackageSchemaSummary, WorkPackageSummary,
+    ActivitySummary, BacklogBucketSummary, CreateProjectRequest, CreateRelationRequest,
+    CreateTimeEntryRequest, CreateVersionRequest, CreateWorkPackageRequest, CustomFieldSchema,
+    CustomOptionSummary, HalActivity, HalBacklogBucket, HalCollection, HalCustomOption,
+    HalMembership, HalPriority, HalProject, HalRelation, HalRole, HalSprint, HalStatus,
+    HalTimeEntry, HalTimeEntryActivity, HalType, HalUser, HalVersion, HalWorkPackage,
+    MembershipSummary, PaginatedResponse, PrioritySummary, ProjectSchemaSummary, ProjectSummary,
+    RelationSummary, RoleSummary, SprintSummary, StatusSummary, TimeEntryActivitySummary,
+    TimeEntrySummary, TypeSummary, UpdateProjectRequest, UpdateTimeEntryRequest,
+    UpdateWorkPackageRequest, UserSummary, VersionSummary, WorkPackageSchemaSummary,
+    WorkPackageSummary,
 };
 use reqwest::{Method, RequestBuilder, Response, header};
 use serde_json::json;
@@ -187,6 +187,7 @@ impl OpenProjectClient {
         }
 
         if let Some(fields) = req.custom_fields {
+            let fields = self.resolve_project_custom_fields(fields).await?;
             Self::apply_custom_fields(&mut body, fields);
         }
 
@@ -225,6 +226,7 @@ impl OpenProjectClient {
         }
 
         if let Some(fields) = req.custom_fields {
+            let fields = self.resolve_project_custom_fields(fields).await?;
             Self::apply_custom_fields(&mut body, fields);
         }
 
@@ -319,27 +321,14 @@ impl OpenProjectClient {
             );
         }
 
-        if let Some(sprint_id) = req.sprint_id {
-            if sprint_id > 0 {
-                links.insert(
-                    "sprint".into(),
-                    json!({ "href": format!("/api/v3/sprints/{sprint_id}") }),
-                );
-            } else {
-                links.insert("sprint".into(), json!({ "href": null }));
-            }
-        }
-
-        if let Some(version_id) = req.version_id {
-            if version_id > 0 {
-                links.insert(
-                    "version".into(),
-                    json!({ "href": format!("/api/v3/versions/{version_id}") }),
-                );
-            } else {
-                links.insert("version".into(), json!({ "href": null }));
-            }
-        }
+        Self::insert_optional_id_link(&mut links, "sprint", "sprints", req.sprint_id);
+        Self::insert_optional_id_link(
+            &mut links,
+            "backlogBucket",
+            "backlog_buckets",
+            req.backlog_bucket_id,
+        );
+        Self::insert_optional_id_link(&mut links, "version", "versions", req.version_id);
 
         let mut body = json!({
             "subject": req.subject,
@@ -373,11 +362,11 @@ impl OpenProjectClient {
         }
 
         if let Some(fields) = req.custom_fields {
-            let fields = if Self::needs_work_package_schema_resolution(&fields) {
+            let fields = if Self::needs_schema_resolution(&fields) {
                 let schema = self
                     .get_work_package_schema(req.project_id, Some(req.type_id), false)
                     .await?;
-                Self::resolve_work_package_custom_fields(fields, &schema.custom_fields)?
+                Self::resolve_custom_fields_with_schema(fields, &schema.custom_fields)?
             } else {
                 fields
             };
@@ -419,7 +408,7 @@ impl OpenProjectClient {
         };
 
         let resolved_custom_fields = match req.custom_fields {
-            Some(fields) if Self::needs_work_package_schema_resolution(&fields) => {
+            Some(fields) if Self::needs_schema_resolution(&fields) => {
                 let (wp_project_id, wp_type_id) = if let Some(ref wp) = fetched_wp {
                     (wp.project_id, wp.type_id)
                 } else if req.project_id.is_some() && req.type_id.is_some() {
@@ -440,7 +429,7 @@ impl OpenProjectClient {
                     let schema = self
                         .get_work_package_schema(project_id, effective_type_id, false)
                         .await?;
-                    Some(Self::resolve_work_package_custom_fields(
+                    Some(Self::resolve_custom_fields_with_schema(
                         fields,
                         &schema.custom_fields,
                     )?)
@@ -532,27 +521,14 @@ impl OpenProjectClient {
             );
         }
 
-        if let Some(sprint_id) = req.sprint_id {
-            if sprint_id > 0 {
-                links.insert(
-                    "sprint".into(),
-                    json!({ "href": format!("/api/v3/sprints/{sprint_id}") }),
-                );
-            } else {
-                links.insert("sprint".into(), json!({ "href": null }));
-            }
-        }
-
-        if let Some(version_id) = req.version_id {
-            if version_id > 0 {
-                links.insert(
-                    "version".into(),
-                    json!({ "href": format!("/api/v3/versions/{version_id}") }),
-                );
-            } else {
-                links.insert("version".into(), json!({ "href": null }));
-            }
-        }
+        Self::insert_optional_id_link(&mut links, "sprint", "sprints", req.sprint_id);
+        Self::insert_optional_id_link(
+            &mut links,
+            "backlogBucket",
+            "backlog_buckets",
+            req.backlog_bucket_id,
+        );
+        Self::insert_optional_id_link(&mut links, "version", "versions", req.version_id);
 
         if !links.is_empty() {
             body["_links"] = serde_json::Value::Object(links);
@@ -931,12 +907,15 @@ impl OpenProjectClient {
         Ok(time_entry.into())
     }
 
-    /// Lists sprints, optionally filtered by project ID
-    pub async fn list_sprints(
+    async fn list_workspace_scoped<H, S>(
         &self,
+        endpoint: &str,
         project_id: Option<i64>,
-    ) -> Result<Vec<SprintSummary>, OpenProjectError> {
-        let mut req = self.request(Method::GET, "sprints");
+    ) -> Result<Vec<S>, OpenProjectError>
+    where
+        H: serde::de::DeserializeOwned + Into<S>,
+    {
+        let mut req = self.request(Method::GET, endpoint);
         if let Some(pid) = project_id {
             let filter = json!([{
                 "definingWorkspace": {
@@ -949,7 +928,31 @@ impl OpenProjectClient {
 
         let resp = req.send().await?;
         let body = Self::handle_response(resp).await?;
-        let col: HalCollection<HalSprint> = serde_json::from_str(&body)?;
+        let col: HalCollection<H> = serde_json::from_str(&body)?;
+        Ok(col.embedded.elements.into_iter().map(Into::into).collect())
+    }
+
+    /// Lists sprints, optionally filtered by project ID
+    pub async fn list_sprints(
+        &self,
+        project_id: Option<i64>,
+    ) -> Result<Vec<SprintSummary>, OpenProjectError> {
+        self.list_workspace_scoped::<HalSprint, SprintSummary>("sprints", project_id)
+            .await
+    }
+
+    /// Lists backlog buckets, optionally scoped to a project ID
+    pub async fn list_backlog_buckets(
+        &self,
+        project_id: Option<i64>,
+    ) -> Result<Vec<BacklogBucketSummary>, OpenProjectError> {
+        let path = match project_id {
+            Some(pid) => format!("projects/{pid}/backlog_buckets"),
+            None => "backlog_buckets".to_string(),
+        };
+        let resp = self.request(Method::GET, &path).send().await?;
+        let body = Self::handle_response(resp).await?;
+        let col: HalCollection<HalBacklogBucket> = serde_json::from_str(&body)?;
         Ok(col.embedded.elements.into_iter().map(Into::into).collect())
     }
 
@@ -1242,11 +1245,42 @@ impl OpenProjectClient {
         })
     }
 
+    /// Inserts a nullable HAL link for a resource ID (> 0 sets href, <= 0 clears with null)
+    fn insert_optional_id_link(
+        links: &mut serde_json::Map<String, serde_json::Value>,
+        link_key: &str,
+        resource: &str,
+        id: Option<i64>,
+    ) {
+        if let Some(id) = id {
+            let val = if id > 0 {
+                json!({ "href": format!("/api/v3/{resource}/{id}") })
+            } else {
+                json!({ "href": null })
+            };
+            links.insert(link_key.into(), val);
+        }
+    }
+
+    async fn resolve_project_custom_fields(
+        &self,
+        fields: HashMap<String, serde_json::Value>,
+    ) -> Result<HashMap<String, serde_json::Value>, OpenProjectError> {
+        if Self::needs_schema_resolution(&fields) {
+            let schema = self.get_project_schema(false).await?;
+            Self::resolve_custom_fields_with_schema(fields, &schema.custom_fields)
+        } else {
+            Ok(fields)
+        }
+    }
+
     /// Returns true if any `customField*` entry requires schema lookup to resolve labels, scalars, nulls, or empty arrays
-    fn needs_work_package_schema_resolution(fields: &HashMap<String, serde_json::Value>) -> bool {
+    fn needs_schema_resolution(fields: &HashMap<String, serde_json::Value>) -> bool {
         fields.iter().any(|(k, v)| {
             k.starts_with("customField")
                 && !v.is_boolean()
+                && !(v.is_f64() && !v.is_i64() && !v.is_u64())
+                && v.get("raw").is_none()
                 && !Self::is_hal_link_value(v)
                 && Self::custom_option_id_links(v).is_none()
         })
@@ -1324,8 +1358,8 @@ impl OpenProjectClient {
         )))
     }
 
-    /// Resolves work package custom_fields (labels, IDs, nulls, empty arrays) using the active schema
-    fn resolve_work_package_custom_fields(
+    /// Resolves custom_fields (labels, IDs, nulls, empty arrays) using the active schema
+    fn resolve_custom_fields_with_schema(
         fields: HashMap<String, serde_json::Value>,
         schema: &[CustomFieldSchema],
     ) -> Result<HashMap<String, serde_json::Value>, OpenProjectError> {

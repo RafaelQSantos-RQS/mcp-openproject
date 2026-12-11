@@ -14,7 +14,7 @@ fn test_server_registers_all_tools() {
     let server = OpenProjectServer::new(client);
 
     let tools = server.router().list_all();
-    assert_eq!(tools.len(), 39);
+    assert_eq!(tools.len(), 40);
 
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
     assert!(names.contains(&"list_users"));
@@ -46,6 +46,7 @@ fn test_server_registers_all_tools() {
     assert!(names.contains(&"delete_time_entry"));
     assert!(names.contains(&"list_sprints"));
     assert!(names.contains(&"get_sprint"));
+    assert!(names.contains(&"list_backlog_buckets"));
     assert!(names.contains(&"create_version"));
     assert!(names.contains(&"list_versions"));
     assert!(names.contains(&"get_version"));
@@ -261,7 +262,7 @@ fn test_all_tools_have_strict_schemas_and_documentation() {
     let server = OpenProjectServer::new(client);
 
     let tools = server.router().list_all();
-    assert_eq!(tools.len(), 39);
+    assert_eq!(tools.len(), 40);
 
     for tool in &tools {
         let name = tool.name.as_ref();

@@ -1811,6 +1811,22 @@ async fn test_mock_create_project() {
         }
     });
 
+    Mock::given(method("GET"))
+        .and(path("/api/v3/projects/schema"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "_type": "Schema",
+            "customField35": {
+                "type": "String",
+                "name": "Portfólio",
+                "required": true,
+                "writable": true,
+                "hasDefault": false
+            }
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
     Mock::given(method("POST"))
         .and(path("/api/v3/projects"))
         .and(wiremock::matchers::body_json(&expected_body))
@@ -2640,4 +2656,372 @@ async fn test_mock_update_work_package_invalid_custom_option_fails_without_patch
         }
         other => panic!("Expected Validation error, got: {other:?}"),
     }
+}
+
+fn sample_project_schema() -> serde_json::Value {
+    json!({
+        "_type": "Schema",
+        "_links": { "self": { "href": "/api/v3/projects/schema" } },
+        "customField31": {
+            "type": "CustomOption",
+            "name": "Categoria",
+            "required": false,
+            "writable": true,
+            "hasDefault": false,
+            "location": "_links",
+            "_links": {
+                "allowedValues": [
+                    { "href": "/api/v3/custom_options/25", "title": "Backend" },
+                    { "href": "/api/v3/custom_options/26", "title": "Frontend" }
+                ]
+            }
+        },
+        "customField32": {
+            "type": "[]CustomOption",
+            "name": "Tags",
+            "required": false,
+            "writable": true,
+            "hasDefault": false,
+            "location": "_links",
+            "_links": {
+                "allowedValues": [
+                    { "href": "/api/v3/custom_options/30", "title": "DevOps" },
+                    { "href": "/api/v3/custom_options/31", "title": "Platform" }
+                ]
+            }
+        }
+    })
+}
+
+#[tokio::test]
+async fn test_mock_create_project_resolves_custom_option_by_label() {
+    let mock_server = MockServer::start().await;
+
+    let expected_body = json!({
+        "name": "Projeto Alpha",
+        "identifier": "projeto-alpha",
+        "public": false,
+        "_links": {
+            "customField31": { "href": "/api/v3/custom_options/25" }
+        }
+    });
+
+    let response_body = json!({
+        "_type": "Project",
+        "id": 201,
+        "identifier": "projeto-alpha",
+        "name": "Projeto Alpha",
+        "active": true,
+        "public": false,
+        "_links": {
+            "customField31": { "href": "/api/v3/custom_options/25", "title": "Backend" }
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/projects/schema"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(sample_project_schema()))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/api/v3/projects"))
+        .and(wiremock::matchers::body_json(&expected_body))
+        .respond_with(ResponseTemplate::new(201).set_body_json(response_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let mut custom_fields = std::collections::HashMap::new();
+    custom_fields.insert("customField31".into(), json!("Backend"));
+
+    let created = client
+        .create_project(CreateProjectRequest {
+            name: "Projeto Alpha".into(),
+            identifier: "projeto-alpha".into(),
+            description: None,
+            public: None,
+            parent_id: None,
+            custom_fields: Some(custom_fields),
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(created.id, 201);
+    assert_eq!(created.identifier, "projeto-alpha");
+}
+
+#[tokio::test]
+async fn test_mock_update_project_resolves_custom_option_by_label_and_skips_schema_for_float_formattable()
+ {
+    let mock_server = MockServer::start().await;
+
+    let expected_patch_with_labels = json!({
+        "_links": {
+            "customField31": { "href": "/api/v3/custom_options/26" },
+            "customField32": [
+                { "href": "/api/v3/custom_options/30" }
+            ]
+        }
+    });
+
+    let response_body = json!({
+        "_type": "Project",
+        "id": 201,
+        "identifier": "projeto-alpha",
+        "name": "Projeto Alpha",
+        "active": true,
+        "public": false
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/projects/schema"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(sample_project_schema()))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("PATCH"))
+        .and(path("/api/v3/projects/201"))
+        .and(wiremock::matchers::body_json(&expected_patch_with_labels))
+        .respond_with(ResponseTemplate::new(200).set_body_json(response_body.clone()))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let mut custom_fields = std::collections::HashMap::new();
+    custom_fields.insert("customField31".into(), json!("Frontend"));
+    custom_fields.insert("customField32".into(), json!(["DevOps"]));
+
+    let updated = client
+        .update_project(UpdateProjectRequest {
+            id_or_identifier: "201".into(),
+            custom_fields: Some(custom_fields),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(updated.id, 201);
+
+    // Second request: Float and Formattable custom fields should skip schema lookup
+    let expected_patch_fast = json!({
+        "customField40": 12.5,
+        "customField41": { "raw": "Notas em **markdown**" }
+    });
+
+    Mock::given(method("PATCH"))
+        .and(path("/api/v3/projects/202"))
+        .and(wiremock::matchers::body_json(&expected_patch_fast))
+        .respond_with(ResponseTemplate::new(200).set_body_json(response_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let mut fast_fields = std::collections::HashMap::new();
+    fast_fields.insert("customField40".into(), json!(12.5));
+    fast_fields.insert(
+        "customField41".into(),
+        json!({ "raw": "Notas em **markdown**" }),
+    );
+
+    client
+        .update_project(UpdateProjectRequest {
+            id_or_identifier: "202".into(),
+            custom_fields: Some(fast_fields),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn test_mock_create_and_update_work_package_with_backlog_bucket() {
+    let mock_server = MockServer::start().await;
+
+    let expected_create_body = json!({
+        "subject": "Backlog item",
+        "_links": {
+            "type": { "href": "/api/v3/types/1" },
+            "backlogBucket": { "href": "/api/v3/backlog_buckets/15" }
+        }
+    });
+
+    let create_response = json!({
+        "id": 500,
+        "lockVersion": 1,
+        "subject": "Backlog item",
+        "_links": {
+            "project": { "href": "/api/v3/projects/118", "title": "Status Report" },
+            "type": { "href": "/api/v3/types/1", "title": "Task" },
+            "backlogBucket": { "href": "/api/v3/backlog_buckets/15", "title": "Product Backlog" }
+        }
+    });
+
+    Mock::given(method("POST"))
+        .and(path("/api/v3/projects/118/work_packages"))
+        .and(wiremock::matchers::body_json(&expected_create_body))
+        .respond_with(ResponseTemplate::new(201).set_body_json(create_response))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let expected_patch_clear = json!({
+        "lockVersion": 1,
+        "_links": {
+            "backlogBucket": { "href": null }
+        }
+    });
+
+    let patch_response = json!({
+        "id": 500,
+        "lockVersion": 2,
+        "subject": "Backlog item",
+        "_links": {
+            "project": { "href": "/api/v3/projects/118", "title": "Status Report" },
+            "type": { "href": "/api/v3/types/1", "title": "Task" },
+            "backlogBucket": { "href": null }
+        }
+    });
+
+    Mock::given(method("PATCH"))
+        .and(path("/api/v3/work_packages/500"))
+        .and(wiremock::matchers::body_json(&expected_patch_clear))
+        .respond_with(ResponseTemplate::new(200).set_body_json(patch_response))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let created = client
+        .create_work_package(CreateWorkPackageRequest {
+            project_id: 118,
+            type_id: 1,
+            subject: "Backlog item".into(),
+            backlog_bucket_id: Some(15),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(created.id, 500);
+    assert_eq!(created.backlog_bucket_id, Some(15));
+    assert_eq!(created.backlog_bucket_name, Some("Product Backlog".into()));
+
+    let updated = client
+        .update_work_package(UpdateWorkPackageRequest {
+            id: 500,
+            lock_version: Some(1),
+            backlog_bucket_id: Some(0),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(updated.lock_version, 2);
+    assert_eq!(updated.backlog_bucket_id, None);
+    assert_eq!(updated.backlog_bucket_name, None);
+}
+
+#[tokio::test]
+async fn test_mock_list_backlog_buckets() {
+    let mock_server = MockServer::start().await;
+
+    let all_buckets_body = json!({
+        "_type": "Collection",
+        "total": 2,
+        "count": 2,
+        "_embedded": {
+            "elements": [
+                {
+                    "_type": "BacklogBucket",
+                    "id": 10,
+                    "name": "Product Backlog",
+                    "position": 1,
+                    "createdAt": "2026-11-01T10:00:00Z",
+                    "updatedAt": "2026-11-02T10:00:00Z",
+                    "_links": {
+                        "definingWorkspace": {
+                            "href": "/api/v3/projects/118",
+                            "title": "Status Report"
+                        }
+                    }
+                },
+                {
+                    "_type": "BacklogBucket",
+                    "id": 11,
+                    "name": "Icebox",
+                    "position": 2,
+                    "_links": {
+                        "project": {
+                            "href": "/api/v3/projects/119",
+                            "title": "Infra"
+                        }
+                    }
+                }
+            ]
+        }
+    });
+
+    let filtered_buckets_body = json!({
+        "_type": "Collection",
+        "total": 1,
+        "count": 1,
+        "_embedded": {
+            "elements": [
+                {
+                    "_type": "BacklogBucket",
+                    "id": 10,
+                    "name": "Product Backlog",
+                    "position": 1,
+                    "_links": {
+                        "definingWorkspace": {
+                            "href": "/api/v3/projects/118",
+                            "title": "Status Report"
+                        }
+                    }
+                }
+            ]
+        }
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/projects/118/backlog_buckets"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(filtered_buckets_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/api/v3/backlog_buckets"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(all_buckets_body))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let config = Config::new(mock_server.uri(), "token".into()).unwrap();
+    let client = OpenProjectClient::new(config).unwrap();
+
+    let filtered = client.list_backlog_buckets(Some(118)).await.unwrap();
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[0].id, 10);
+    assert_eq!(filtered[0].name, "Product Backlog");
+    assert_eq!(filtered[0].position, Some(1));
+    assert_eq!(filtered[0].project_id, Some(118));
+    assert_eq!(filtered[0].project_name, Some("Status Report".into()));
+
+    let all = client.list_backlog_buckets(None).await.unwrap();
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].created_at.as_deref(), Some("2026-11-01T10:00:00Z"));
+    assert_eq!(all[1].id, 11);
+    assert_eq!(all[1].project_id, Some(119));
+    assert_eq!(all[1].project_name, Some("Infra".into()));
 }

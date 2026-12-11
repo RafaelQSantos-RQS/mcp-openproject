@@ -117,6 +117,19 @@ impl WorkPackageFilterBuilder {
         self
     }
 
+    /// Filter by Backlog Bucket ID
+    pub fn with_backlog_bucket_id(mut self, backlog_bucket_id: Option<i64>) -> Self {
+        if let Some(id) = backlog_bucket_id {
+            self.filters.push(json!({
+                "backlogBucket": {
+                    "operator": "=",
+                    "values": [id.to_string()]
+                }
+            }));
+        }
+        self
+    }
+
     /// Filter by Version ID
     pub fn with_version_id(mut self, version_id: Option<i64>) -> Self {
         if let Some(id) = version_id {
@@ -276,6 +289,13 @@ mod tests {
         let builder = WorkPackageFilterBuilder::new().with_sprint_id(Some(75));
         let query = builder.to_query_string().unwrap();
         assert!(query.contains("\"sprint\":{\"operator\":\"=\",\"values\":[\"75\"]}"));
+    }
+
+    #[test]
+    fn test_backlog_bucket_filter() {
+        let builder = WorkPackageFilterBuilder::new().with_backlog_bucket_id(Some(42));
+        let query = builder.to_query_string().unwrap();
+        assert!(query.contains("\"backlogBucket\":{\"operator\":\"=\",\"values\":[\"42\"]}"));
     }
 
     #[test]
